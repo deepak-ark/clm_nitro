@@ -43,9 +43,6 @@ def _rev(s: Optional[str]) -> str:
     return (s or "")[::-1]
 
 
-# TWILIO_ACCOUNT_SID = "AC7af27b25394b214df3195d5d5fffb249"
-# TWILIO_AUTH_TOKEN = "c79fb7ab55b5922a9a5d24b39a73fb8c"
-# TWILIO_PHONE_NUMBER = "+13312544621"
 # OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 TWILIO_ACCOUNT_SID = _rev(os.getenv("TWILIO_ACCOUNT_SID"))
 TWILIO_AUTH_TOKEN = _rev(os.getenv("TWILIO_AUTH_TOKEN"))
@@ -96,7 +93,9 @@ try:
     if not (0 <= OFFICE_END_HOUR_IST <= 23 and 0 <= OFFICE_END_MINUTE_IST <= 59):
         raise ValueError
 except ValueError:
-    print(f"[CONFIG] Invalid OFFICE_HOURS_END_IST={OFFICE_HOURS_END_IST!r}, using 18:00")
+    print(
+        f"[CONFIG] Invalid OFFICE_HOURS_END_IST={OFFICE_HOURS_END_IST!r}, using 18:00"
+    )
     OFFICE_HOURS_END_IST, OFFICE_END_HOUR_IST, OFFICE_END_MINUTE_IST = "18:00", 18, 0
 # Optional protection for cron tick endpoint
 CRON_TOKEN = os.getenv("CRON_TOKEN", "")

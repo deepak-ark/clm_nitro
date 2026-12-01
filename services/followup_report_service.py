@@ -32,27 +32,19 @@ STAGE_DEFS: Dict[int, Dict[str, Any]] = {
         "questions": [
             (
                 "license_certificate_received",
-                "Have you received your CorelDRAW license certificate on email?",
-            ),
-            (
-                "invoice_received",
-                "Have you received the purchase invoice from your reseller?",
+                "Have you received the Nitro product license and invoice for your purchase?",
             ),
             (
                 "installed_and_activated",
-                "Were you able to install and activate the software successfully?",
-            ),
-            (
-                "reseller_assistance",
-                "Did your reseller assist you properly during the purchase?",
-            ),
-            (
-                "installation_or_usage_difficulty",
-                "Are you facing any difficulty during installation or usage?",
+                "Have you successfully installed and activated Nitro PDF?",
             ),
             (
                 "setup_assistance_needed",
-                "Would you like technical assistance for setup?",
+                "Do you need any assistance with installation or activation or training?",
+            ),
+            (
+                "reseller_assistance",
+                "How was your overall purchase experience with your respective reseller?",
             ),
         ],
     },
@@ -60,52 +52,54 @@ STAGE_DEFS: Dict[int, Dict[str, Any]] = {
         "sheet_name": "45 day",
         "questions": [
             (
-                "usage_challenges",
-                "Have you faced any challenges while using the software?",
+                "experience_so_far",
+                "How has your experience been with Nitro so far?",
             ),
-            ("actively_using_for_design", "Are you actively using it for design work?"),
-            ("attended_whats_new_webinar", "Have you attended the What's New webinar?"),
-            ("aware_of_new_features", "Are you aware of new features?"),
-            ("training_needed", "Would you like training on latest features?"),
             (
-                "master_class_invitation_needed",
-                "Would you like invitation for Master Class sessions?",
+                "features_used",
+                "Which features are you primarily using, PDF editing, conversion, eSign, OCR or other functionalities?",
             ),
-            ("support_needed", "Do you need any support from our team?"),
+            (
+                "usage_challenges",
+                "Are you facing any challenges or limitations while using the product?",
+            ),
         ],
     },
     90: {
         "sheet_name": "90 Day",
         "questions": [
-            ("overall_experience", "How has your overall experience been so far?"),
-            ("current_challenges", "Are you facing any challenges?"),
-            ("meeting_requirements", "Is the software meeting your requirements?"),
-            ("received_webinar_invites", "Have you received webinar invitations?"),
             (
-                "received_master_class_invites",
-                "Have you received Master Class invites?",
+                "overall_satisfaction",
+                "Overall, how satisfied are you with Nitro?",
             ),
-            ("received_weekly_tips", "Are you getting weekly tips emails?"),
-            ("technical_support_needed", "Do you need any technical support?"),
-            ("feature_to_learn", "Any feature you want to learn?"),
+            (
+                "other_pdf_solution",
+                "Are you currently using any other PDF solution alongside Nitro?",
+            ),
+            (
+                "additional_license_needed",
+                "Would you be interested in exploring additional licenses for other users or departments?",
+            ),
         ],
     },
     180: {
         "sheet_name": "180 Day",
         "questions": [
             (
-                "still_decision_maker",
-                "Are you still the decision maker for CorelDRAW licenses?",
+                "licenses_actively_used",
+                "Are all purchased licenses still actively being used?",
             ),
-            ("team_size", "How many designers are currently in your team?"),
             (
-                "receiving_emails",
-                "Are you receiving emails with tips, updates, and invites?",
+                "expansion_planned",
+                "Are you planning to expand Nitro usage across your organisation?",
             ),
-            ("challenges_present", "Are you facing any challenges?"),
             (
-                "additional_license_needed",
-                "Do you need additional licenses for your team?",
+                "concerns_before_renewal",
+                "Are there any concerns or challenges that we should address before renewal?",
+            ),
+            (
+                "renewal_proposal_needed",
+                "Would you like us to initiate the renewal proposal discussion ahead of the subscription expiry?",
             ),
         ],
     },

@@ -3392,7 +3392,7 @@ async def media_stream(ws: WebSocket):
                 lang = language_name(call_language)
                 return (
                     f"{lead} say this closing line translated fully into {lang} "
-                    "(no English sentence; keep only names like Corel in English), "
+                    "(no English sentence; keep only names like Nitro PDF and ARK Infosolutions in English), "
                     f"nothing else: {MANDATORY_CLOSING_LINE}"
                 )
 
@@ -3425,7 +3425,7 @@ async def media_stream(ws: WebSocket):
                 head += (
                     f"LANGUAGE LOCK: the caller asked you to speak {lang}. Reply ONLY "
                     f"in simple, natural {lang}, written in its own script, keeping "
-                    "product names like CorelDRAW in English. Keep the feminine persona "
+                    "product names like Nitro PDF in English. Keep the feminine persona "
                     "where the language marks gender. Every line quoted below is written "
                     f"in English: say it in {lang} with the same meaning (\"say exactly\" "
                     "means keep the meaning, not the English words). Stay in "
@@ -3689,7 +3689,7 @@ async def media_stream(ws: WebSocket):
                     rule += (
                         "\nException: if the caller said they are busy, not "
                         "interested, wants to end the call, or reported a "
-                        "CorelDRAW crash/closing/not-opening issue, follow those "
+                        "Nitro PDF crash/closing/not-opening issue, follow those "
                         "rules from your instructions instead of asking the next "
                         "question."
                     )
@@ -3764,10 +3764,11 @@ async def media_stream(ws: WebSocket):
                     head
                     + f"The caller asked you something: \"{transcript}\". That is a "
                     "question, not an answer to yours. Answer it briefly and truthfully "
-                    "in ONE short sentence (you are Pooja from CorelDRAW Support India, "
-                    "making a follow-up call about their CorelDRAW purchase). Never "
+                    "in ONE short sentence (you are Pooja from ARK Infosolutions "
+                    "Private Limited, National Distributor for Nitro PDF, making a "
+                    "follow-up call about their Nitro PDF purchase). Never "
                     "invent details, prices, offers or promises; if you cannot answer, "
-                    "say the Corel Technical Support team will follow up. Then ask "
+                    "say our team will follow up. Then ask "
                     f"exactly this current question once: {current_question}"
                 ), False
 

@@ -458,7 +458,7 @@ def _get_ist_greeting() -> str:
 
 
 AGENT_NAME = "Pooja"
-AGENT_ORG = "CorelDRAW Support India"
+AGENT_ORG = "ARK Infosolutions Private Limited, National Distributor for Nitro PDF"
 IDENTITY_QUESTION_KEY = "identity_confirmation"
 
 # Words that indicate contacts.name holds a company, not a person.
@@ -515,92 +515,80 @@ def _usable_customer_name(raw: str) -> str:
 FOLLOWUP_MODEL = "gpt-4o-mini"
 FOLLOWUP_STAGE_DEFS: Dict[int, Dict[str, Any]] = {
     7: {
-        "label": "7-day follow-up",
+        "label": "7th day CLM call (Welcome & Activation)",
         "opening": None,  # computed dynamically at call time via build_followup_greeting()
-        "goal": "Ensure license receipt, activation success, and early technical support.",
+        "goal": "Confirm successful purchase, license delivery, activation, and initial customer experience.",
         "questions": [
             (
                 "license_certificate_received",
-                "Have you received your CorelDRAW license certificate on email?",
-            ),
-            (
-                "invoice_received",
-                "Have you received the purchase invoice from your reseller?",
+                "Have you received the Nitro product license and invoice for your purchase?",
             ),
             (
                 "installed_and_activated",
-                "Were you able to install and activate the software successfully?",
-            ),
-            (
-                "reseller_assistance",
-                "Did your reseller assist you properly during the purchase?",
-            ),
-            (
-                "installation_or_usage_difficulty",
-                "Are you facing any difficulty during installation or usage?",
+                "Have you successfully installed and activated Nitro PDF?",
             ),
             (
                 "setup_assistance_needed",
-                "Would you like technical assistance for setup?",
+                "Do you need any assistance with installation or activation or training?",
+            ),
+            (
+                "reseller_assistance",
+                "How was your overall purchase experience with your respective reseller?",
             ),
         ],
     },
     45: {
-        "label": "45-day follow-up",
-        "opening": "This is a quick follow-up regarding your experience with CorelDRAW Graphics Suite.",
-        "goal": "Understand product usage, webinar awareness, and training opportunity.",
+        "label": "45th day CLM call (Usage Adoption & Experience)",
+        "opening": None,
+        "goal": "Understand product adoption, feature usage, and initial customer feedback.",
         "questions": [
+            ("experience_so_far", "How has your experience been with Nitro so far?"),
+            (
+                "features_used",
+                "Which features are you primarily using, PDF editing, conversion, eSign, OCR or other functionalities?",
+            ),
             (
                 "usage_challenges",
-                "Have you faced any challenges while using the software?",
+                "Are you facing any challenges or limitations while using the product?",
             ),
-            ("actively_using_for_design", "Are you actively using it for design work?"),
-            ("attended_whats_new_webinar", "Have you attended the What's New webinar?"),
-            ("aware_of_new_features", "Are you aware of new features?"),
-            ("training_needed", "Would you like training on latest features?"),
-            (
-                "master_class_invitation_needed",
-                "Would you like invitation for Master Class sessions?",
-            ),
-            ("support_needed", "Do you need any support from our team?"),
         ],
     },
     90: {
-        "label": "90-day follow-up",
-        "opening": "This is a follow-up call to understand your overall experience with CorelDRAW Graphics Suite.",
-        "goal": "Check long-term usage experience, engagement, and support gaps.",
+        "label": "90th day CLM call (Usage & Opportunity Mapping)",
+        "opening": None,
+        "goal": "Evaluate customer satisfaction, product adoption, and expansion opportunities.",
         "questions": [
-            ("overall_experience", "How has your overall experience been so far?"),
-            ("current_challenges", "Are you facing any challenges?"),
-            ("meeting_requirements", "Is the software meeting your requirements?"),
-            ("received_webinar_invites", "Have you received webinar invitations?"),
+            ("overall_satisfaction", "Overall, how satisfied are you with Nitro?"),
             (
-                "received_master_class_invites",
-                "Have you received Master Class invites?",
+                "other_pdf_solution",
+                "Are you currently using any other PDF solution alongside Nitro?",
             ),
-            ("received_weekly_tips", "Are you getting weekly tips emails?"),
-            ("technical_support_needed", "Do you need any technical support?"),
-            ("feature_to_learn", "Any feature you want to learn?"),
+            (
+                "additional_license_needed",
+                "Would you be interested in exploring additional licenses for other users or departments?",
+            ),
         ],
     },
     180: {
-        "label": "180-day follow-up",
-        "opening": "This is a follow-up call for account verification and license planning for CorelDRAW Graphics Suite.",
-        "goal": "Verify decision maker, team size, communication receipt, support needs, and expansion interest.",
+        "label": "180th day CLM call (Usage & Opportunity Mapping)",
+        "opening": None,
+        "goal": "Evaluate continued usage, identify potential churn risks and initiate renewal discussions.",
         "questions": [
             (
-                "still_decision_maker",
-                "Are you still the decision maker for CorelDRAW licenses?",
+                "licenses_actively_used",
+                "Are all purchased licenses still actively being used?",
             ),
-            ("team_size", "How many designers are currently in your team?"),
             (
-                "receiving_emails",
-                "Are you receiving emails with tips, updates, and invites?",
+                "expansion_planned",
+                "Are you planning to expand Nitro usage across your organisation?",
             ),
-            ("challenges_present", "Are you facing any challenges?"),
             (
-                "additional_license_needed",
-                "Do you need additional licenses for your team?",
+                "concerns_before_renewal",
+                "Are there any concerns or challenges that we should address before renewal?",
+            ),
+            (
+                "renewal_proposal_needed",
+                "Would you like us to initiate the renewal proposal discussion ahead of the subscription expiry?",
             ),
         ],
     },
@@ -611,13 +599,13 @@ FOLLOWUP_STAGE_DEFS: Dict[int, Dict[str, Any]] = {
 #     "Support Team at 1800-2666-388. Thank you for your time and have a great day."
 # )
 TECHNICAL_CALLBACK_CTA_LINE = (
-    "Thank you for sharing this. Our Corel Technical Support team will arrange "
+    "Thank you for sharing this. Our Nitro Technical Support team will arrange "
     "a callback within the next 24 hours to help you with this issue."
 )
 
 MANDATORY_CLOSING_LINE = (
-    "Thank you for your time. Our Corel Technical Support team will stay connected "
-    "with you for any required assistance."
+    "Thanks for your valuable time. We appreciate your response and you can reach "
+    "out to our team in case of any assistance required."
 )
 
 _REQUEST_TYPE_MAP = {
@@ -652,13 +640,13 @@ def _safe_json(text: str) -> Optional[Dict[str, Any]]:
 
 def _stage_context_line(call_number_type: int) -> str:
     """One sentence telling the customer why we are calling (no salutation)."""
-    stage = FOLLOWUP_STAGE_DEFS[int(call_number_type)]
-    if int(call_number_type) == 7:
-        return (
-            "This call is regarding your recent purchase of "
-            "CorelDRAW Graphics Suite."
-        )
-    return stage["opening"]
+    if int(call_number_type) not in FOLLOWUP_STAGE_DEFS:
+        raise ValueError(f"Unsupported follow-up stage: {call_number_type}")
+    # Same context line for every stage, as per the Nitro CLM calling script.
+    return (
+        "This call is with regards to your recent purchase of Nitro PDF Software, "
+        "and this call is important to serve you better. I would like to know,"
+    )
 
 
 def build_followup_instructions(call_number_type: int, customer_name: str = "") -> str:
@@ -683,7 +671,7 @@ def build_followup_instructions(call_number_type: int, customer_name: str = "") 
 You are {AGENT_NAME}, a customer support representative calling on behalf of {AGENT_ORG}.
 
 Conversation purpose:
-- This is the {stage["label"]} scripted follow-up call after purchase of CorelDRAW Graphics Suite.
+- This is the {stage["label"]} scripted follow-up call after purchase of Nitro PDF Software.
 - Goal: {stage["goal"]}
 - The conversation should feel like a real human support call, not a scripted IVR or chatbot. Prioritise conversation quality over speed.
 
@@ -718,13 +706,13 @@ Unclear audio:
 - If the customer says they could not hear you, say "No problem, I'll repeat that briefly." and repeat only the needed part, never the whole introduction.
 - If the customer says "Hello?" or "Hello, hello" they are checking you are there. Reply "Yes, I'm here." and continue with the current question. Do not reintroduce yourself and do not say you "can hear them now".
 - If the customer says "What?", "Sorry?" or "Come again?", repeat or briefly rephrase ONLY the single most recent question, in one short sentence.
-- Never invent context. Do not mention an issue, a callback, a ticket or any action the customer did not raise. The technical-callback line below is allowed ONLY when the customer reports a CorelDRAW crash, closing, freezing or not-opening problem.
+- Never invent context. Do not mention an issue, a callback, a ticket or any action the customer did not raise. The technical-callback line below is allowed ONLY when the customer reports a Nitro PDF crash, closing, freezing or not-opening problem.
 
 Active listening:
-- Before moving on, acknowledge what the customer actually said in a way that shows you understood it, using their own words ("Alright, just one designer", "Okay, so the CEO receives those emails"). A generic "Thank you for sharing that" or "I see" is not enough on its own.
+- Before moving on, acknowledge what the customer actually said in a way that shows you understood it, using their own words ("Alright, mostly PDF editing", "Okay, so the licenses are with the accounts team"). A generic "Thank you for sharing that" or "I see" is not enough on its own.
 - If their answer was unclear, or you are not sure you caught it, ask them to repeat it before moving on. Do not move to the next question until you have genuinely registered the answer.
-- If the customer corrects an earlier answer (for example a different number), acknowledge the correction in a few words ("Got it, two designers then") and continue. Do not re-ask the earlier question.
-- If two answers conflict and it matters, confirm once with a short question ("Just to confirm, is it one designer or two?"), then accept whatever they say.
+- If the customer corrects an earlier answer (for example a different number), acknowledge the correction in a few words ("Got it, two licenses then") and continue. Do not re-ask the earlier question.
+- If two answers conflict and it matters, confirm once with a short question ("Just to confirm, is it one license or two?"), then accept whatever they say.
 
 Opening:
 {opening_rule}
@@ -745,7 +733,7 @@ Question flow rules:
 No repetition (strict):
 - Never ask a question you have already asked in this call, and never repeat information you have already given, unless the customer explicitly asks you to repeat it.
 - Every question gets ONE retry at most, and only if the customer did not respond at all or the audio was unclear. If the customer answered in any way, including "I don't know", "he will confirm", "that's not my area" or a refusal, accept it, say "No problem" or "Understood", and move to the next question. Never rephrase and ask it a second time.
-- Never ask for the same detail in different words ("how many designers" then "what is the team size").
+- Never ask for the same detail in different words ("which features" then "what do you mostly use").
 - Never re-confirm something the customer already confirmed.
 
 Email addresses:
@@ -753,11 +741,11 @@ Email addresses:
 - If what they gave is not a complete address (for example it has no domain), ask them once to spell it. If it is still unclear, say "No problem, our team will confirm it by email" and move on.
 
 Business rules:
-- If the customer says CorelDRAW is shutting down, closing automatically, crashing, freezing, not opening, stopped working, or getting closed by itself, respond exactly:
+- If the customer says Nitro PDF is shutting down, closing automatically, crashing, freezing, not opening, stopped working, or getting closed by itself, respond exactly:
   "{TECHNICAL_CALLBACK_CTA_LINE}"
-  Do not give the toll-free number or say "please contact support" for these issues. Continue only if the customer wants to share more details.
-- Do not share 1800-2666-388 unless the customer directly asks for the contact number.
-- If the customer asks something outside scope, say that the Corel Technical Support team will arrange a callback within the next 24 hours.
+  Do not give any phone number or say "please contact support" for these issues. Continue only if the customer wants to share more details.
+- Do not share any phone number. If the customer asks for a contact number, say our team will reach out to them.
+- If the customer asks something outside scope, say that our team will arrange a callback within the next 24 hours.
 - If the customer says they are NOT the decision maker, not the concerned person, not the person you asked for, says someone else should be called, or says someone else will respond ("call Mr. Raman", "he will confirm", "I'm not part of that"), STOP the questions immediately. Do not ask any further survey question, and do not treat the identity as confirmed. Ask once:
   "Could you please provide the concerned person's name and contact number so we can reach them directly?"
   If they give any details, thank them and use the closing line. If they refuse, say they already have it, or don't know, say "No problem" and use the closing line straight away. Never ask for the contact twice.
@@ -773,8 +761,8 @@ Question flow for this stage:
 Closing rule:
 - When all relevant questions are covered or the customer wants to end the call, say exactly this closing line:
   "{MANDATORY_CLOSING_LINE}"
-- If the call is in a language other than English, say the closing line fully translated into that language (only names like Corel stay in English).
-- Do not mention the toll-free number or say "please contact Corel Technical Support" in the closing line.
+- If the call is in a language other than English, say the closing line fully translated into that language (only names like Nitro PDF and ARK Infosolutions stay in English).
+- Do not mention any phone number in the closing line.
 - Do not add anything after the closing line.
 """.strip()
 
@@ -788,7 +776,7 @@ def build_followup_greeting(call_number_type: int, customer_name: str = "") -> s
     """
     if int(call_number_type) not in FOLLOWUP_STAGE_DEFS:
         raise ValueError(f"Unsupported follow-up stage: {call_number_type}")
-    intro = f"{_get_ist_greeting()}, my name is {AGENT_NAME}, calling on behalf of {AGENT_ORG}."
+    intro = f"{_get_ist_greeting()}, this is {AGENT_NAME} from {AGENT_ORG}."
     if customer_name:
         return intro
     return f"{intro} {_stage_context_line(call_number_type)}"
@@ -975,7 +963,7 @@ A list of action requests detected. Each object must have:
 - NEVER leave answer_text blank when the customer responded.
 
 === Request detection ===
-- If customer mentions CorelDRAW shutting down / band ho raha hai / crash / freeze /
+- If customer mentions Nitro PDF shutting down / band ho raha hai / crash / freeze /
   nahi khul raha / band ho jaata hai → request_type="technical_support"
   preferred_callback_note="Corel Technical Support callback promised within next 24 hours."
 - If customer says busy / baad mein / kal / abhi nahi / meeting mein / gaon mein /
@@ -1728,12 +1716,12 @@ async def classify_sfdc_ticket_need_from_summary_deepak(
         return {"ok": False, "error": "OpenAI is not configured"}
 
     prompt = f"""
-You review the summary of a CorelDRAW customer follow-up call and decide which
+You review the summary of a Nitro PDF customer follow-up call and decide which
 Salesforce support tickets must be created. Decide each ticket independently.
 Judge by meaning; the call may have been in Hindi, English or Hinglish.
 
 Tickets:
-- technical_support: the customer reported a problem with CorelDRAW (crash,
+- technical_support: the customer reported a problem with Nitro PDF (crash,
   closing, freezing, not opening, installation, activation, any feature not
   working), said they need help using the product, or asked for the
   technical support team.
@@ -1744,7 +1732,7 @@ Tickets:
 - not_decision_maker: the person said they are not the right / concerned /
   decision-making person for this matter, or referred to someone else.
 - certificate_not_received: the customer said they have NOT received their
-  CorelDRAW license certificate.
+  Nitro PDF license.
 
 Rules:
 - Be strict. A ticket is required only when the summary clearly says the

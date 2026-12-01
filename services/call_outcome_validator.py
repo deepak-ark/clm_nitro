@@ -331,7 +331,7 @@ async def classify_ticket_need_with_deepseek(
       - "technical_team_help": customer explicitly asked for help from the
         technical support team specifically.
       - "certificate_not_received": customer said they have not received
-        their CorelDRAW license certificate.
+        their Nitro PDF product license.
       - "not_decision_maker": customer said they are not the right/concerned
         person and referred to someone else.
       - "none": general survey answers, no real request, or a generic
@@ -371,7 +371,7 @@ async def classify_ticket_need_with_deepseek(
         '- "technical_team_help": the customer explicitly asked for help from '
         "the technical support team specifically.\n"
         '- "certificate_not_received": the customer said they have NOT received '
-        "their CorelDRAW license certificate (e.g. by email).\n"
+        "their Nitro PDF product license (e.g. by email).\n"
         '- "not_decision_maker": the customer said they are not the right/concerned '
         "person for this call and referred to someone else.\n"
         '- "none": none of the above — general survey answers, no real request, '

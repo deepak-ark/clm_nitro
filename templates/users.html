@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Users — Corel AI Calling</title>
+  <style>
+    .page-wrap { max-width: 1100px; margin: 0 auto; padding: 24px 24px 60px; }
+    .top-card { padding: 20px 22px; margin-bottom: 20px; }
+    .card-title { font-size: 18px; font-weight: 700; color: #1e293b; margin-bottom: 4px; }
+    .card-sub { font-size: 12px; color: #64748b; margin-bottom: 18px; }
+    .form-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-bottom: 16px; }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field label { font-size: 11px; font-weight: 700; color: #64748b; letter-spacing: .06em; text-transform: uppercase; }
+    .field input, .field select { padding: 9px 12px; border-radius: 10px; border: 1px solid #e2e8f0; background: #f8fafc; color: #1e293b; font-size: 13px; outline: none; min-width: 160px; transition: border-color .2s, box-shadow .2s; }
+    .field input:focus, .field select:focus { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,.1); }
+    .field select option { background: #fff; color: #1e293b; }
+    .btn { padding: 9px 16px; border-radius: 10px; border: 1px solid #e2e8f0; background: #ffffff; color: #475569; font-size: 13px; font-weight: 600; cursor: pointer; transition: all .15s; white-space: nowrap; }
+    .btn:hover { background: #f1f5f9; color: #1e293b; }
+    .btn.primary { background: #eff6ff; border-color: #bfdbfe; color: #2563eb; }
+    .btn.primary:hover { background: #dbeafe; }
+    .btn:disabled { opacity: .4; cursor: not-allowed; }
+    .divider { height: 1px; background: #e2e8f0; margin: 16px 0; }
+    .status-msg { font-size: 13px; color: #64748b; min-height: 18px; margin-bottom: 8px; }
+    .table-card { padding: 20px 22px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    thead tr { background: #f8fafc; }
+    th { padding: 10px 12px; text-align: left; font-size: 10px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: #64748b; border-bottom: 1px solid #e2e8f0; white-space: nowrap; }
+    td { padding: 10px 12px; border-bottom: 1px solid #f1f5f9; color: #475569; vertical-align: middle; }
+    tbody tr:hover { background: #f8fafc; }
+    tbody tr:last-child td { border-bottom: none; }
+    .pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: capitalize; }
+    .p-superadmin { background: #f5f3ff; color: #6d28d9; border: 1px solid #ddd6fe; }
+    .p-user { background: #eff6ff; color: #2563eb; border: 1px solid #bfdbfe; }
+    .empty { text-align: center; color: #94a3b8; padding: 32px 8px; font-size: 13px; }
+    .pager { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+    .page-info { font-size: 11px; color: #94a3b8; }
+    .page-btns { display: flex; gap: 6px; }
+    .page-btn { padding: 5px 12px; border-radius: 999px; border: 1px solid #e2e8f0; background: #ffffff; color: #64748b; font-size: 11px; font-weight: 600; cursor: pointer; transition: all .12s; }
+    .page-btn:hover:not(:disabled) { background: #f1f5f9; color: #1e293b; }
+    .page-btn:disabled { opacity: .3; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  {% include "include/header.html" %}
+  <div class="page-wrap">
+
+    <div class="g-card top-card">
+      <div class="card-title">👥 Users</div>
+      <div class="card-sub">Only superadmin can add users.</div>
+
+      <!-- Create user -->
+      <div class="form-row">
+        <div class="field"><label>Username</label><input id="u" autocomplete="off" placeholder="Enter username" /></div>
+        <div class="field"><label>Password</label><input id="p" type="password" autocomplete="new-password" placeholder="Enter password" /></div>
+        <div class="field"><label>Role</label>
+          <select id="r"><option value="user">user</option><option value="superadmin">superadmin</option></select>
+        </div>
+        <button class="btn primary" id="addBtn">+ Add User</button>
+      </div>
+      <div id="status" class="status-msg"></div>
+
+      <div class="divider"></div>
+
+      <!-- Search -->
+      <div class="form-row">
+        <div class="field"><label>Search username</label><input id="search" type="text" placeholder="e.g. admin" /></div>
+        <button id="applyBtn" class="btn primary">🔎 Search</button>
+        <button id="clearBtn" class="btn">↺ Clear</button>
+      </div>
+    </div>
+
+    <div class="g-card table-card">
+      <div id="usersTable"><div class="empty">Loading…</div></div>
+      <div class="pager">
+        <div class="page-info" id="pageInfo"></div>
+        <div class="page-btns">
+          <button class="page-btn" id="prevBtn">← Prev</button>
+          <button class="page-btn" id="nextBtn">Next →</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+  <script>
+    let currentPage=1, totalPages=1;
+    const statusEl=document.getElementById('status');
+    const usersTableEl=document.getElementById('usersTable');
+    const searchInput=document.getElementById('search');
+    const pageInfo=document.getElementById('pageInfo');
+    const prevBtn=document.getElementById('prevBtn');
+    const nextBtn=document.getElementById('nextBtn');
+
+    async function loadUsers(){
+      const search=(searchInput.value||'').trim();
+      const params=new URLSearchParams();
+      params.set('page',currentPage);
+      if(search)params.set('search',search);
+      usersTableEl.innerHTML='<div class="empty">Loading…</div>';
+      const res=await fetch('/api/users?'+params.toString());
+      if(res.status===401||res.status===403){window.location.href='/login';return;}
+      const data=await res.json().catch(()=>({}));
+      const rows=data.rows||[];
+      currentPage=data.page||1; totalPages=data.total_pages||1;
+      renderTable(rows);
+      pageInfo.textContent=`Page ${currentPage} of ${totalPages} · ${data.total||0} user(s)`;
+      prevBtn.disabled=(currentPage<=1); nextBtn.disabled=(currentPage>=totalPages);
+    }
+
+    function renderTable(rows){
+      if(!rows||!rows.length){usersTableEl.innerHTML='<div class="empty">No users found.</div>';return;}
+      usersTableEl.innerHTML=`<table>
+        <thead><tr><th style="width:60px;">ID</th><th>Username</th><th style="width:130px;">Role</th><th style="width:90px;">Active</th><th>Created</th></tr></thead>
+        <tbody>${rows.map(r=>`<tr>
+          <td style="color:#94a3b8;">${r.id}</td>
+          <td style="color:#1e293b;font-weight:500;">${r.username||''}</td>
+          <td><span class="pill ${r.role==='superadmin'?'p-superadmin':'p-user'}">${r.role||''}</span></td>
+          <td style="color:${r.is_active==1?'#059669':'#94a3b8'};">${r.is_active==1?'Yes':'No'}</td>
+          <td style="color:#64748b;font-size:12px;">${r.created_at?new Date(r.created_at).toLocaleString():''}</td>
+        </tr>`).join('')}</tbody>
+      </table>`;
+    }
+
+    document.getElementById('addBtn').addEventListener('click',async()=>{
+      const u=(document.getElementById('u').value||'').trim();
+      const p=document.getElementById('p').value;
+      const r=document.getElementById('r').value;
+      if(!u){statusEl.textContent='Error: Username required.';return;}
+      if(!p){statusEl.textContent='Error: Password required.';return;}
+      statusEl.textContent='Creating…';
+      document.getElementById('addBtn').disabled=true;
+      try{
+        const res=await fetch('/api/users',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({username:u,password:p,role:r})});
+        const data=await res.json().catch(()=>({}));
+        if(!res.ok||!data.ok){statusEl.textContent='Error: '+(data.error||'failed');return;}
+        statusEl.textContent='User created successfully.';
+        document.getElementById('u').value=''; document.getElementById('p').value='';
+        currentPage=1; await loadUsers();
+      }catch(e){statusEl.textContent='Network error.';}
+      finally{document.getElementById('addBtn').disabled=false;}
+    });
+
+    document.getElementById('applyBtn').addEventListener('click',()=>{currentPage=1;loadUsers();});
+    document.getElementById('clearBtn').addEventListener('click',()=>{searchInput.value='';currentPage=1;loadUsers();});
+    prevBtn.addEventListener('click',()=>{if(currentPage>1){currentPage--;loadUsers();}});
+    nextBtn.addEventListener('click',()=>{if(currentPage<totalPages){currentPage++;loadUsers();}});
+    document.addEventListener('DOMContentLoaded',loadUsers);
+  </script>
+  {% include "include/footer.html" %}
+</body>
+</html>

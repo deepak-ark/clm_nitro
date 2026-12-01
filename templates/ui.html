@@ -1,0 +1,586 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dialer — Corel AI Calling</title>
+  <style>
+    /* ── Page layout ── */
+    .page-wrap {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 24px 24px 60px;
+    }
+
+    /* ── Two-column grid ── */
+    .dash-grid {
+      display: grid;
+      grid-template-columns: 300px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 900px) {
+      .dash-grid { grid-template-columns: 1fr; }
+    }
+
+    /* ── Section title ── */
+    .section-title {
+      font-size: 11px; font-weight: 700; letter-spacing: .08em;
+      text-transform: uppercase; color: #94a3b8;
+      margin-bottom: 14px;
+    }
+
+    /* ── Dialer card ── */
+    .dialer-card {
+      padding: 22px 20px 20px;
+    }
+
+    /* Phone display */
+    .phone-display {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 12px 16px;
+      display: flex; align-items: center; gap: 10px;
+      margin-bottom: 16px;
+      cursor: text;
+      transition: border-color .2s, box-shadow .2s;
+    }
+    .phone-display:focus-within {
+      border-color: #6366f1;
+      box-shadow: 0 0 0 3px rgba(99,102,241,.12);
+    }
+    .phone-display input {
+      flex: 1; border: none; background: transparent; outline: none;
+      font-size: 22px; letter-spacing: .1em; color: #1e293b; font-weight: 500;
+    }
+    .phone-display input::placeholder { color: #94a3b8; font-size: 15px; font-weight: 400; }
+    .phone-tag {
+      font-size: 10px; color: #64748b;
+      background: #f1f5f9;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px; padding: 2px 7px; flex-shrink: 0;
+    }
+
+    /* Dialpad */
+    .dialpad {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+      margin-bottom: 16px;
+    }
+    .digit-btn {
+      border: 1px solid #e2e8f0;
+      border-radius: 12px; padding: 12px 0;
+      background: #f8fafc;
+      color: #1e293b; font-size: 18px; font-weight: 500;
+      cursor: pointer; transition: all .1s; user-select: none;
+      text-align: center;
+    }
+    .digit-btn span { display: block; line-height: 1.2; }
+    .digit-btn small { display: block; font-size: 8px; color: #94a3b8; margin-top: 2px; }
+    .digit-btn:hover { background: #eff6ff; border-color: #bfdbfe; transform: translateY(-1px); }
+    .digit-btn:active { background: #dbeafe; transform: scale(.96); }
+
+    /* Call button */
+    .dialer-footer {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .hint-text { font-size: 11px; color: #94a3b8; }
+
+    .call-btn-wrap { position: relative; display: inline-flex; }
+    .call-btn {
+      border: none; border-radius: 999px; padding: 12px 28px;
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #fff; font-weight: 700; font-size: 14px;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 8px;
+      box-shadow: 0 6px 20px rgba(5,150,105,.35);
+      transition: all .12s;
+    }
+    .call-btn svg { width: 15px; height: 15px; }
+    .call-btn:hover { filter: brightness(1.1); transform: translateY(-2px); box-shadow: 0 10px 24px rgba(5,150,105,.4); }
+    .call-btn:active { transform: translateY(0) scale(.98); }
+    .call-btn[disabled] { opacity: .5; cursor: not-allowed; transform: none; }
+    .call-btn.calling::after {
+      content: ''; position: absolute; inset: -5px; border-radius: inherit;
+      border: 2px solid rgba(16,185,129,.6);
+      animation: ring 1.2s infinite;
+    }
+    @keyframes ring {
+      0%   { transform: scale(1);    opacity: .8; }
+      70%  { transform: scale(1.15); opacity: 0;  }
+      100% { transform: scale(1.15); opacity: 0;  }
+    }
+
+    #result {
+      margin-top: 12px; min-height: 18px;
+      font-size: 12px; color: #64748b; line-height: 1.5;
+    }
+    #result b { color: #1e293b; }
+    #result .rl {
+      display: inline-block; margin-top: 6px;
+      padding: 4px 10px; border-radius: 999px;
+      background: #eff6ff; border: 1px solid #bfdbfe;
+      color: #2563eb; font-size: 11px; text-decoration: none;
+    }
+    #result .rl:hover { background: #dbeafe; }
+
+    /* ── Calls panel ── */
+    .calls-card { padding: 22px 20px 18px; }
+
+    .calls-header {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; flex-wrap: wrap; margin-bottom: 16px;
+    }
+    .calls-title {
+      font-size: 15px; font-weight: 700; color: #1e293b;
+      display: flex; align-items: center; gap: 8px;
+    }
+
+    /* ── Table ── */
+    .table-wrap { overflow-x: auto; border-radius: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    thead tr { background: #f8fafc; }
+    th {
+      padding: 10px 12px; text-align: left;
+      font-size: 10px; font-weight: 700; letter-spacing: .07em;
+      text-transform: uppercase; color: #64748b;
+      border-bottom: 1px solid #e2e8f0;
+      white-space: nowrap;
+    }
+    td {
+      padding: 10px 12px;
+      border-bottom: 1px solid #f1f5f9;
+      color: #475569;
+      vertical-align: middle;
+    }
+    tbody tr:hover { background: #f8fafc; }
+    tbody tr:last-child td { border-bottom: none; }
+
+    .sid {
+      font-family: 'Courier New', monospace;
+      font-size: 11px; color: #94a3b8;
+      max-width: 160px; overflow: hidden;
+      text-overflow: ellipsis; white-space: nowrap;
+    }
+
+    /* Status pills */
+    .pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: capitalize; }
+    .p-completed { background: #ecfdf5;  color: #059669; border: 1px solid #a7f3d0; }
+    .p-answered  { background: #eff6ff;  color: #2563eb; border: 1px solid #bfdbfe; }
+    .p-initiated { background: #fffbeb;  color: #d97706; border: 1px solid #fde68a; }
+    .p-failed    { background: #fef2f2;  color: #dc2626; border: 1px solid #fecaca; }
+    .p-noanswer  { background: #f9fafb;  color: #6b7280; border: 1px solid #e5e7eb; }
+    .p-callback  { background: #f5f3ff;  color: #7c3aed; border: 1px solid #ddd6fe; }
+    .p-default   { background: #f8fafc;  color: #64748b; border: 1px solid #e2e8f0; }
+
+    /* Conversation badge */
+    .conv-yes { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; font-size: 11px; font-weight: 700; }
+    .conv-no  { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; font-size: 11px; font-weight: 700; }
+
+    .view-btn {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 5px 11px; border-radius: 999px;
+      background: #eff6ff; border: 1px solid #bfdbfe;
+      color: #2563eb; font-size: 11px; font-weight: 600;
+      text-decoration: none; white-space: nowrap; transition: all .12s;
+    }
+    .view-btn:hover { background: #dbeafe; color: #1d4ed8; }
+
+    .empty-state {
+      padding: 32px 0; text-align: center;
+      font-size: 13px; color: #94a3b8;
+    }
+
+    /* ── Pagination ── */
+    .pagination {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-top: 14px; gap: 10px; flex-wrap: wrap;
+    }
+    .page-info { font-size: 11px; color: #94a3b8; }
+    .page-btns { display: flex; gap: 6px; }
+    .page-btn {
+      padding: 5px 12px; border-radius: 999px;
+      border: 1px solid #e2e8f0;
+      background: #ffffff;
+      color: #64748b; font-size: 11px; font-weight: 600;
+      cursor: pointer; transition: all .12s;
+    }
+    .page-btn:hover:not(:disabled) { background: #f1f5f9; color: #1e293b; }
+    .page-btn:disabled { opacity: .3; cursor: not-allowed; }
+
+    /* ── Refresh btn ── */
+    .refresh-btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 12px; border-radius: 999px;
+      border: 1px solid #e2e8f0;
+      background: #ffffff;
+      color: #64748b; font-size: 11px; font-weight: 600;
+      cursor: pointer; transition: all .12s;
+    }
+    .refresh-btn:hover { background: #f1f5f9; color: #1e293b; }
+
+    /* ── Stats bar ── */
+    .stats-bar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    @media (max-width: 700px) { .stats-bar { grid-template-columns: 1fr 1fr; } }
+
+    .stat-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 14px 16px;
+      display: flex; align-items: center; gap: 14px;
+      transition: border-color .2s;
+      box-shadow: 0 2px 8px rgba(0,0,0,.03);
+    }
+    .stat-card:hover { border-color: #bfdbfe; }
+
+    .stat-icon {
+      width: 40px; height: 40px; border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px; flex-shrink: 0;
+    }
+    .stat-icon.blue   { background: #eff6ff; }
+    .stat-icon.green  { background: #ecfdf5; }
+    .stat-icon.purple { background: #f5f3ff; }
+    .stat-icon.red    { background: #fef2f2; }
+
+    .stat-info { min-width: 0; }
+    .stat-value {
+      font-size: 24px; font-weight: 800; color: #1e293b;
+      line-height: 1; margin-bottom: 3px;
+      font-variant-numeric: tabular-nums;
+    }
+    .stat-label {
+      font-size: 11px; color: #64748b;
+      font-weight: 600; text-transform: uppercase; letter-spacing: .05em;
+    }
+    .stat-card.ongoing-active { border-color: #a7f3d0; }
+    .stat-card.ongoing-active .stat-value { color: #059669; }
+
+    /* ── Voice waveform animation ── */
+    .voice-wave {
+      display: flex; align-items: center; gap: 3px; height: 28px;
+    }
+    .voice-wave .bar {
+      width: 3px; border-radius: 999px;
+      background: linear-gradient(180deg, #6366f1, #8b5cf6);
+      animation: waveBounce 1.2s ease-in-out infinite;
+      transform-origin: bottom;
+    }
+    .voice-wave .bar:nth-child(1) { height: 8px;  animation-delay: 0s;   }
+    .voice-wave .bar:nth-child(2) { height: 16px; animation-delay: .1s;  }
+    .voice-wave .bar:nth-child(3) { height: 24px; animation-delay: .2s;  }
+    .voice-wave .bar:nth-child(4) { height: 18px; animation-delay: .3s;  }
+    .voice-wave .bar:nth-child(5) { height: 28px; animation-delay: .15s; }
+    .voice-wave .bar:nth-child(6) { height: 20px; animation-delay: .25s; }
+    .voice-wave .bar:nth-child(7) { height: 12px; animation-delay: .05s; }
+    .voice-wave .bar:nth-child(8) { height: 22px; animation-delay: .35s; }
+    .voice-wave .bar:nth-child(9) { height: 14px; animation-delay: .1s;  }
+
+    @keyframes waveBounce {
+      0%, 100% { transform: scaleY(.3); opacity: .5; }
+      50%       { transform: scaleY(1);  opacity: 1;  }
+    }
+    .voice-wave.idle .bar { animation: none; transform: scaleY(.2); opacity: .25; }
+  </style>
+</head>
+
+<body>
+  {% include "include/header.html" %}
+
+  <div class="page-wrap">
+
+    <!-- ── Stats bar ── -->
+    <div class="stats-bar">
+      <div class="stat-card" id="statCardTotal">
+        <div class="stat-icon blue">📞</div>
+        <div class="stat-info">
+          <div class="stat-value" id="statTotalVal">—</div>
+          <div class="stat-label">Today's Calls</div>
+        </div>
+      </div>
+      <div class="stat-card" id="statCardOngoing">
+        <div class="stat-icon green">
+          <div class="voice-wave idle" id="voiceWave">
+            <div class="bar"></div><div class="bar"></div><div class="bar"></div>
+            <div class="bar"></div><div class="bar"></div><div class="bar"></div>
+            <div class="bar"></div><div class="bar"></div><div class="bar"></div>
+          </div>
+        </div>
+        <div class="stat-info">
+          <div class="stat-value" id="statOngoingVal">—</div>
+          <div class="stat-label">Ongoing</div>
+        </div>
+      </div>
+      <div class="stat-card" id="statCardCompleted">
+        <div class="stat-icon purple">✅</div>
+        <div class="stat-info">
+          <div class="stat-value" id="statCompletedVal">—</div>
+          <div class="stat-label">Completed Today</div>
+        </div>
+      </div>
+      <div class="stat-card" id="statCardFailed">
+        <div class="stat-icon red">❌</div>
+        <div class="stat-info">
+          <div class="stat-value" id="statFailedVal">—</div>
+          <div class="stat-label">No Answer / Failed</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="dash-grid">
+
+      <!-- ── Dialer ── -->
+      <div class="g-card dialer-card">
+        <div class="section-title">Dialer</div>
+
+        <div class="phone-display" onclick="focusInput()">
+          <input id="phoneInputField" type="text" inputmode="tel"
+                 autocomplete="off" placeholder="Enter number…" />
+          <div class="phone-tag">E.164</div>
+        </div>
+
+        <div class="dialpad">
+          <button class="digit-btn" onclick="appendDigit('1')"><span>1</span></button>
+          <button class="digit-btn" onclick="appendDigit('2')"><span>2</span><small>ABC</small></button>
+          <button class="digit-btn" onclick="appendDigit('3')"><span>3</span><small>DEF</small></button>
+          <button class="digit-btn" onclick="appendDigit('4')"><span>4</span><small>GHI</small></button>
+          <button class="digit-btn" onclick="appendDigit('5')"><span>5</span><small>JKL</small></button>
+          <button class="digit-btn" onclick="appendDigit('6')"><span>6</span><small>MNO</small></button>
+          <button class="digit-btn" onclick="appendDigit('7')"><span>7</span><small>PQRS</small></button>
+          <button class="digit-btn" onclick="appendDigit('8')"><span>8</span><small>TUV</small></button>
+          <button class="digit-btn" onclick="appendDigit('9')"><span>9</span><small>WXYZ</small></button>
+          <button class="digit-btn" onclick="appendDigit('+')"><span>+</span></button>
+          <button class="digit-btn" onclick="appendDigit('0')"><span>0</span></button>
+          <button class="digit-btn" onclick="backspace()"><span>⌫</span><small>DEL</small></button>
+        </div>
+
+        <div class="dialer-footer">
+          <div class="hint-text">+91XXXXXXXXXX</div>
+          <div class="call-btn-wrap">
+            <button id="callBtn" class="call-btn" onclick="makeCall()">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="currentColor" d="M6.62 10.79a15.093 15.093 0 006.59 6.59l2.2-2.2a1 1 0 011.01-.24c1.12.37 2.33.57 3.58.57a1 1 0 011 1V21a1 1 0 01-1 1C11.85 22 2 12.15 2 1a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.46.57 3.58a1 1 0 01-.25 1.01l-2.2 2.2z"/>
+              </svg>
+              Call
+            </button>
+          </div>
+        </div>
+
+        <div id="result"></div>
+      </div>
+
+      <!-- ── Calls panel ── -->
+      <div class="g-card calls-card">
+        <div class="calls-header">
+          <div class="calls-title">
+            <div class="live-dot"></div>
+            Dialed Calls (Last 2 Days)
+          </div>
+          <button class="refresh-btn" onclick="refresh()">⟳ Refresh</button>
+        </div>
+
+        <div class="table-wrap">
+          <div id="calls"><div class="empty-state">Loading…</div></div>
+        </div>
+
+        <div class="pagination">
+          <div class="page-info" id="pageInfo"></div>
+          <div class="page-btns">
+            <button class="page-btn" id="prevCallsBtn" onclick="prevCallsPage()">← Prev</button>
+            <button class="page-btn" id="nextCallsBtn" onclick="nextCallsPage()">Next →</button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    let callsCurrentPage = 1;
+    let callsTotalPages  = 1;
+
+    function getInputEl() { return document.getElementById('phoneInputField'); }
+    function focusInput() { const el = getInputEl(); if (el) el.focus(); }
+
+    function appendDigit(d) {
+      const el = getInputEl();
+      if (!el || el.value.length >= 20) return;
+      el.value += d; el.focus();
+    }
+    function backspace() {
+      const el = getInputEl();
+      if (!el) return;
+      el.value = el.value.slice(0, -1); el.focus();
+    }
+
+    function makeCall() {
+      const out = document.getElementById('result');
+      const btn = document.getElementById('callBtn');
+      const el  = getInputEl();
+      const phone = (el ? el.value : '').trim();
+
+      if (!phone) { out.textContent = 'Enter a phone number (E.164 format)'; return; }
+      if (!phone.startsWith('+')) { out.textContent = 'Number must start with + and country code.'; return; }
+
+      out.textContent = '📞 Dialing…';
+      if (btn) { btn.disabled = true; btn.classList.add('calling'); }
+
+      const minDelay = new Promise(r => setTimeout(r, 800));
+      let res, data;
+
+      (async () => {
+        try {
+          res  = await fetch('/api/make_call', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({ phone }),
+          });
+          data = await res.json().catch(() => ({}));
+        } catch (e) { data = { error: 'Network error' }; }
+
+        await minDelay;
+        if (btn) { btn.disabled = false; btn.classList.remove('calling'); }
+
+        if (!res || !res.ok) {
+          out.textContent = 'Error: ' + (data.error || 'unknown'); return;
+        }
+
+        out.innerHTML =
+          'Calling <b>' + (data.phone || phone) + '</b>' +
+          '<br><a class="rl" target="_blank" href="' +
+          (data.console_url || '/console/' + data.sid) + '">View Conversation →</a>';
+
+        refresh();
+      })();
+    }
+
+    function statusPill(s) {
+      const v = (s || '').toLowerCase().replace(/_/g, '-');
+      const map = {
+        completed: 'p-completed', answered: 'p-answered',
+        initiated: 'p-initiated', queued: 'p-initiated', ringing: 'p-initiated',
+        failed: 'p-failed', 'no-answer': 'p-noanswer', busy: 'p-failed',
+        canceled: 'p-noanswer', callback: 'p-callback',
+      };
+      return `<span class="pill ${map[v] || 'p-default'}">${s || ''}</span>`;
+    }
+
+    async function refresh(pageOverride) {
+      const el      = document.getElementById('calls');
+      const infoEl  = document.getElementById('pageInfo');
+      const prevBtn = document.getElementById('prevCallsBtn');
+      const nextBtn = document.getElementById('nextCallsBtn');
+
+      if (typeof pageOverride === 'number') callsCurrentPage = pageOverride;
+
+      let res, data;
+      try {
+        res  = await fetch('/dashboard_data?page=' + callsCurrentPage);
+        data = await res.json();
+      } catch (e) {
+        el.innerHTML = '<div class="empty-state">Unable to load calls.</div>'; return;
+      }
+
+      callsTotalPages = (data && data.total_pages) ? data.total_pages : 1;
+      const total = (data && typeof data.total === 'number') ? data.total : 0;
+
+      if (!data || !data.rows || data.rows.length === 0) {
+        el.innerHTML = '<div class="empty-state">No calls in the last 2 days.</div>';
+        if (infoEl) infoEl.textContent = `Page ${callsCurrentPage} of ${callsTotalPages} · ${total} call(s)`;
+        if (prevBtn) prevBtn.disabled = true;
+        if (nextBtn) nextBtn.disabled = true;
+        return;
+      }
+
+      const rows = data.rows;
+      callsCurrentPage = data.page || callsCurrentPage;
+
+      el.innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>Phone</th>
+              <th>Call SID</th>
+              <th>Status</th>
+              <th>Conversation</th>
+              <th>Started</th>
+              <th style="text-align:right">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.map(r => `
+              <tr>
+                <td style="color:#1e293b;font-weight:500;">${r.phone || '—'}</td>
+                <td><span class="sid" title="${r.sid}">${r.sid}</span></td>
+                <td>${statusPill(r.status)}</td>
+                <td>${r.has_conversation
+                  ? '<span class="conv-yes">✓ Yes</span>'
+                  : '<span class="conv-no">✗ No</span>'
+                }</td>
+                <td style="color:#64748b;font-size:12px;">
+                  ${r.started_at ? new Date(r.started_at).toLocaleString() : '—'}
+                </td>
+                <td style="text-align:right">
+                  <a class="view-btn" target="_blank" href="/console/${r.sid}">View →</a>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>`;
+
+      if (infoEl) infoEl.textContent = `Page ${callsCurrentPage} of ${callsTotalPages} · ${total} call(s)`;
+      if (prevBtn) prevBtn.disabled = (callsCurrentPage <= 1);
+      if (nextBtn) nextBtn.disabled = (callsCurrentPage >= callsTotalPages);
+    }
+
+    function prevCallsPage() { if (callsCurrentPage > 1) refresh(callsCurrentPage - 1); }
+    function nextCallsPage() { if (callsCurrentPage < callsTotalPages) refresh(callsCurrentPage + 1); }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const el = getInputEl();
+      if (el) {
+        el.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); makeCall(); } });
+        el.focus();
+      }
+    });
+
+    setInterval(refresh, 2000);
+    refresh();
+
+    /* ── Stats bar ── */
+    async function refreshStats() {
+      try {
+        const res  = await fetch('/api/dashboard/stats');
+        const data = await res.json();
+
+        document.getElementById('statTotalVal').textContent     = data.total_today     ?? 0;
+        document.getElementById('statOngoingVal').textContent   = data.ongoing         ?? 0;
+        document.getElementById('statCompletedVal').textContent = data.completed_today ?? 0;
+        document.getElementById('statFailedVal').textContent    = data.failed_today    ?? 0;
+
+        const wave    = document.getElementById('voiceWave');
+        const card    = document.getElementById('statCardOngoing');
+        const ongoing = parseInt(data.ongoing || 0, 10);
+
+        if (ongoing > 0) {
+          wave.classList.remove('idle');
+          card.classList.add('ongoing-active');
+        } else {
+          wave.classList.add('idle');
+          card.classList.remove('ongoing-active');
+        }
+      } catch (e) { /* non-critical */ }
+    }
+
+    setInterval(refreshStats, 5000);
+    refreshStats();
+  </script>
+
+  {% include "include/footer.html" %}
+</body>
+</html>

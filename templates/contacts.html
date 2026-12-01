@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Contacts — Corel AI Calling</title>
+  <style>
+    .page-wrap { max-width: 1500px; margin: 0 auto; padding: 24px 24px 60px; }
+    .top-card { padding: 20px 22px; margin-bottom: 20px; }
+    .card-title { font-size: 18px; font-weight: 700; color: #1e293b; margin-bottom: 16px; }
+    .panel-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 16px; }
+    .form-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 14px; }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field label { font-size: 11px; font-weight: 700; color: #64748b; letter-spacing: .06em; text-transform: uppercase; }
+    .field input { padding: 9px 12px; border-radius: 10px; border: 1px solid #e2e8f0; background: #f8fafc; color: #1e293b; font-size: 13px; outline: none; min-width: 220px; transition: border-color .2s, box-shadow .2s; }
+    .field input:focus { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,.1); }
+    .btn { padding: 9px 14px; border-radius: 10px; border: 1px solid #e2e8f0; background: #ffffff; color: #475569; font-size: 13px; font-weight: 600; cursor: pointer; transition: all .15s; white-space: nowrap; }
+    .btn:hover { background: #f1f5f9; color: #1e293b; }
+    .btn.primary { background: #eff6ff; border-color: #bfdbfe; color: #2563eb; }
+    .btn.primary:hover { background: #dbeafe; }
+    .btn.bulk { background: #ecfdf5; border-color: #a7f3d0; color: #059669; }
+    .btn.bulk:hover { background: #d1fae5; }
+    .btn:disabled { opacity: .4; cursor: not-allowed; }
+    .table-card { padding: 20px 22px; overflow-x: auto; }
+    #contactsTable { overflow-x: auto; }
+    table { width: 100%; min-width: 1100px; border-collapse: collapse; font-size: 13px; }
+    thead tr { background: #f8fafc; }
+    th { padding: 10px 10px; text-align: left; font-size: 10px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: #64748b; border-bottom: 1px solid #e2e8f0; white-space: nowrap; position: sticky; top: 0; background: #ffffff; z-index: 2; }
+    td { padding: 9px 10px; border-bottom: 1px solid #f1f5f9; color: #475569; vertical-align: middle; font-size: 13px; }
+    tbody tr:hover { background: #f8fafc; }
+    tbody tr:last-child td { border-bottom: none; }
+    .pill { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+    .pill-active    { background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; }
+    .pill-inactive  { background: #fffbeb; color: #d97706; border: 1px solid #fde68a; }
+    .pill-pending   { background: #eff6ff; color: #2563eb; border: 1px solid #bfdbfe; }
+    .pill-retry     { background: #f5f3ff; color: #6d28d9; border: 1px solid #ddd6fe; }
+    .pill-progress  { background: #fffbeb; color: #d97706; border: 1px solid #fde68a; }
+    .pill-responded { background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; }
+    .pill-nonresp   { background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; }
+    .pill-dnc       { background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; }
+    .linkbtn { display: inline-flex; align-items: center; justify-content: center; padding: 4px 8px; border-radius: 8px; background: #eff6ff; border: 1px solid #bfdbfe; color: #2563eb; font-size: 11px; font-weight: 600; cursor: pointer; transition: all .12s; white-space: nowrap; margin: 1px; }
+    .linkbtn:hover { background: #dbeafe; color: #1d4ed8; }
+    .linkbtn:disabled { opacity: .4; cursor: not-allowed; }
+    .linkbtn.danger { background: #fef2f2; border-color: #fecaca; color: #dc2626; }
+    .linkbtn.danger:hover { background: #fee2e2; }
+    .linkbtn.view-history { min-width: 120px; }
+    .empty-state { text-align: center; color: #94a3b8; padding: 32px 8px; font-size: 13px; }
+    .pagination { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; gap: 10px; flex-wrap: wrap; }
+    .page-info { font-size: 11px; color: #94a3b8; }
+    .page-btns { display: flex; gap: 6px; }
+    .page-btn { padding: 5px 12px; border-radius: 999px; border: 1px solid #e2e8f0; background: #ffffff; color: #64748b; font-size: 11px; font-weight: 600; cursor: pointer; transition: all .12s; }
+    .page-btn:hover:not(:disabled) { background: #f1f5f9; color: #1e293b; }
+    .page-btn:disabled { opacity: .3; cursor: not-allowed; }
+    /* Modal */
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.3); backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; z-index: 999; }
+    .modal-backdrop.show { display: flex; }
+    .modal { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 22px 24px 20px; max-width: 480px; width: 100%; box-shadow: 0 20px 50px rgba(0,0,0,.1); }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    .modal-title { font-size: 16px; font-weight: 700; color: #1e293b; }
+    .modal-close { border: none; background: transparent; cursor: pointer; font-size: 20px; color: #94a3b8; line-height: 1; }
+    .modal-close:hover { color: #1e293b; }
+    .modal-body { display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px; }
+    .modal .field input { min-width: 0; width: 100%; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+    .bulk-box { border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; background: #f8fafc; }
+    .bulk-title { font-size: 13px; font-weight: 700; color: #1e293b; margin-bottom: 8px; }
+    .bulk-hint { font-size: 12px; color: #64748b; margin-top: 6px; line-height: 1.4; }
+    .bulk-sep { border: none; border-top: 1px solid #e2e8f0; margin: 10px 0; }
+    .field input[type="file"] { padding: 6px 10px; }
+  </style>
+</head>
+<body>
+  {% include "include/header.html" %}
+  <div class="page-wrap">
+
+    <div class="g-card top-card">
+      <div class="card-title">👤 Contacts</div>
+      <div class="panel-actions">
+        <button id="openAddModalBtn" class="btn primary">+ Add Contact</button>
+        <button id="openBulkModalBtn" class="btn bulk">⬆ Bulk Upload</button>
+      </div>
+      <div class="form-row">
+        <div class="field">
+          <label>Search (phone / reference / company / state / city)</label>
+          <input id="search" type="text" placeholder="Search contacts..." />
+        </div>
+        <button id="searchBtn" class="btn primary">🔎 Search</button>
+        <button id="clearSearchBtn" class="btn">↺ Clear</button>
+        <button id="callSelectedBtn" class="btn primary" disabled>📞 Call Selected</button>
+      </div>
+    </div>
+
+    <div class="g-card table-card">
+      <div id="contactsTable"><div class="empty-state">Loading…</div></div>
+      <div class="pagination">
+        <div class="page-info" id="pageInfo"></div>
+        <div class="page-btns">
+          <button class="page-btn" id="prevBtn">← Prev</button>
+          <button class="page-btn" id="nextBtn">Next →</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- SweetAlert2 -->
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+  <!-- Add Modal -->
+  <div id="addModalBackdrop" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <div class="modal-title">Add Contact</div>
+        <button class="modal-close" type="button" onclick="closeAddModal()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="field"><label>Phone (E.164)</label><input id="addPhone" type="text" placeholder="+91XXXXXXXXXX" /></div>
+        <div class="field"><label>Reference</label><input id="addReference" type="text" placeholder="Lead ID / Student..." /></div>
+        <div class="field"><label>Company Name</label><input id="addCompanyName" type="text" placeholder="Company name" /></div>
+        <div class="field"><label>Email</label><input id="addEmail" type="email" placeholder="email@example.com" /></div>
+        <div class="field"><label>State</label><input id="addState" type="text" placeholder="State" /></div>
+        <div class="field"><label>City</label><input id="addCity" type="text" placeholder="City" /></div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn" type="button" onclick="closeAddModal()">Cancel</button>
+        <button class="btn primary" type="button" id="addSaveBtn">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bulk Upload Modal -->
+  <div id="bulkModalBackdrop" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <div class="modal-title">Bulk Upload Contacts</div>
+        <button class="modal-close" type="button" onclick="closeBulkModal()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="bulk-box">
+          <div class="bulk-title">1) Download dummy CSV</div>
+          <button class="btn" id="downloadTemplateBtn" type="button">⬇ Download Template</button>
+          <div class="bulk-hint">Required column: <b>phone</b> · Optional: reference, company_name, state, city, email</div>
+        </div>
+        <div class="bulk-sep"></div>
+        <div class="bulk-box">
+          <div class="bulk-title">2) Upload your CSV</div>
+          <div class="field"><label>Choose CSV file</label><input id="bulkFileInput" type="file" accept=".csv,text/csv" /></div>
+          <div class="bulk-hint">Phone must be E.164 format (+919876543210). Existing phones will be skipped.</div>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn" type="button" onclick="closeBulkModal()">Cancel</button>
+        <button class="btn primary" type="button" id="bulkUploadBtn">Upload</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Modal -->
+  <div id="editModalBackdrop" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <div class="modal-title">Edit Contact</div>
+        <button class="modal-close" type="button" onclick="closeEditModal()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="field"><label>Phone (E.164)</label><input id="editPhone" type="text" /></div>
+        <div class="field"><label>Reference</label><input id="editReference" type="text" /></div>
+        <div class="field"><label>Company Name</label><input id="editCompanyName" type="text" /></div>
+        <div class="field"><label>Email</label><input id="editEmail" type="email" placeholder="email@example.com" /></div>
+        <div class="field"><label>State</label><input id="editState" type="text" /></div>
+        <div class="field"><label>City</label><input id="editCity" type="text" /></div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn" type="button" onclick="closeEditModal()">Cancel</button>
+        <button class="btn primary" type="button" id="editSaveBtn">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentPage=1,totalPages=1,editingId=null,maxAttempts=3,pageSize=10;
+    let selectedIds=new Set(),scopeKey="",scopeIds=null;
+
+    function toast(msg,icon='info',timer=1800){if(!msg)return;Swal.fire({toast:true,position:'top-end',icon,title:msg,showConfirmButton:false,timer,timerProgressBar:true});}
+    function loading(msg='Please wait...'){Swal.fire({title:msg,allowOutsideClick:false,allowEscapeKey:false,didOpen:()=>Swal.showLoading()});}
+    function loadingClose(){Swal.close();}
+    async function confirmSwal(title,text){const r=await Swal.fire({title,text,icon:'warning',showCancelButton:true,confirmButtonText:'Yes',cancelButtonText:'Cancel'});return r.isConfirmed;}
+    function getSearchKey(){return((searchInput.value||'').trim().toLowerCase());}
+    async function fetchScopeIdsIfNeeded(){const key=getSearchKey();if(scopeIds&&scopeKey===key)return scopeIds;scopeKey=key;scopeIds=null;const params=new URLSearchParams();if(key)params.set('search',key);const res=await fetch('/api/contacts/ids?'+params.toString());const data=await res.json();if(!res.ok||!data.ok)throw new Error(data.error||'Unable to fetch ids');scopeIds=(data.ids||[]).map(x=>String(x));return scopeIds;}
+
+    const searchInput=document.getElementById('search');
+    const contactsTable=document.getElementById('contactsTable');
+    const pageInfo=document.getElementById('pageInfo');
+    const prevBtn=document.getElementById('prevBtn');
+    const nextBtn=document.getElementById('nextBtn');
+    const callSelectedBtn=document.getElementById('callSelectedBtn');
+    const openAddModalBtn=document.getElementById('openAddModalBtn');
+    const addModalBackdrop=document.getElementById('addModalBackdrop');
+    const addPhoneInput=document.getElementById('addPhone');
+    const addReferenceInput=document.getElementById('addReference');
+    const addCompanyInput=document.getElementById('addCompanyName');
+    const addStateInput=document.getElementById('addState');
+    const addCityInput=document.getElementById('addCity');
+    const addSaveBtn=document.getElementById('addSaveBtn');
+    const addEmailInput=document.getElementById('addEmail');
+    const openBulkModalBtn=document.getElementById('openBulkModalBtn');
+    const bulkModalBackdrop=document.getElementById('bulkModalBackdrop');
+    const downloadTemplateBtn=document.getElementById('downloadTemplateBtn');
+    const bulkFileInput=document.getElementById('bulkFileInput');
+    const bulkUploadBtn=document.getElementById('bulkUploadBtn');
+    const editModalBackdrop=document.getElementById('editModalBackdrop');
+    const editPhoneInput=document.getElementById('editPhone');
+    const editReferenceInput=document.getElementById('editReference');
+    const editCompanyInput=document.getElementById('editCompanyName');
+    const editStateInput=document.getElementById('editState');
+    const editCityInput=document.getElementById('editCity');
+    const editSaveBtn=document.getElementById('editSaveBtn');
+    const editEmailInput=document.getElementById('editEmail');
+
+    function updateCallSelectedButton(){callSelectedBtn.disabled=(selectedIds.size===0);}
+
+    function statePill(state){
+      const s=String(state||'pending');
+      if(s==='pending')return['pill-pending','Pending'];
+      if(s==='retry')return['pill-retry','Retry'];
+      if(s==='in_progress')return['pill-progress','In-Progress'];
+      if(s==='responded')return['pill-responded','Responded'];
+      if(s==='non_responded')return['pill-nonresp','Non-Responded'];
+      if(s==='do_not_call')return['pill-dnc','Do-Not-Call'];
+      return['pill-pending',s];
+    }
+
+    async function loadContacts(pageOverride){
+      if(typeof pageOverride==='number')currentPage=pageOverride;
+      const search=(searchInput.value||'').trim();
+      const params=new URLSearchParams();params.set('page',currentPage);if(search)params.set('search',search);
+      contactsTable.innerHTML='<div class="empty-state">Loading contacts…</div>';
+      try{
+        const res=await fetch('/api/contacts?'+params.toString());
+        const data=await res.json();
+        const rows=data.rows||[];
+        currentPage=data.page||1;totalPages=data.total_pages||1;pageSize=data.page_size||10;
+        maxAttempts=data.max_attempts||3;
+        renderTable(rows);
+        pageInfo.textContent=`Page ${currentPage} of ${totalPages} · ${data.total||0} contact(s)`;
+        prevBtn.disabled=(currentPage<=1);nextBtn.disabled=(currentPage>=totalPages);
+      }catch(e){contactsTable.innerHTML='<div class="empty-state">Error loading contacts.</div>';toast('Error loading contacts','error');}
+    }
+
+    function renderTable(rows){
+      if(!rows||rows.length===0){contactsTable.innerHTML='<div class="empty-state">No contacts found.</div>';updateCallSelectedButton();return;}
+      const startIndex=(currentPage-1)*pageSize;
+      contactsTable.innerHTML=`<table>
+        <thead><tr>
+          <th style="width:60px;">S.No</th>
+          <th style="width:110px;">Select <input type="checkbox" id="selectAllCb"></th>
+          <th>Phone</th><th>Reference</th><th>Company</th><th>Email</th><th>State</th><th>City</th>
+          <th>Active</th><th>Queue State</th><th>Attempts</th><th>Last Outcome</th><th>Next Attempt</th><th>Actions</th>
+        </tr></thead>
+        <tbody>${rows.map((r,idx)=>{
+          const sno=startIndex+idx+1;
+          const active=(String(r.is_active)==='0');
+          const state=String(r.call_state||'pending');
+          const[pillClass,pillText]=statePill(state);
+          const nextAt=r.next_attempt_at?new Date(r.next_attempt_at):null;
+          const nextAtStr=nextAt?nextAt.toLocaleString():'';
+          const attempts=Number(r.attempt_count||0);
+          const callDisabled=!active||['do_not_call','in_progress'].includes(state)||attempts>=maxAttempts;
+          const idStr=String(r.id);const checked=selectedIds.has(idStr);
+          return`<tr>
+            <td style="color:#94a3b8;">${sno}</td>
+            <td><input type="checkbox" class="rowCheck" data-id="${r.id}" ${checked?'checked':''}></td>
+            <td style="color:#1e293b;font-weight:500;">${r.phone||''}</td>
+            <td>${r.reference||''}</td><td>${r.company_name||''}</td><td>${r.email||''}</td><td>${r.state||''}</td><td>${r.city||''}</td>
+            <td><span class="pill ${active?'pill-active':'pill-inactive'}">${active?'Active':'Inactive'}</span></td>
+            <td><span class="pill ${pillClass}">${pillText}</span></td>
+            <td style="color:#64748b;">${attempts}/${maxAttempts}</td>
+            <td style="color:#64748b;">${r.last_outcome||''}</td>
+            <td style="color:#94a3b8;font-size:12px;">${nextAtStr}</td>
+            <td>
+              <button class="linkbtn" ${callDisabled?'disabled':''} onclick="${callDisabled?'':` callContact(${r.id})`}">Call</button>
+              <button class="linkbtn" onclick="toggleDnc(${r.id},'${state}')">${state==='do_not_call'?'Remove DNC':'DNC'}</button>
+              <button class="linkbtn" onclick="toggleActive(${r.id},${r.is_active})">${active?'Deactivate':'Activate'}</button>
+              <button class="linkbtn" onclick="openEditModal(this)" data-id="${r.id}" data-phone="${(r.phone||'').replace(/"/g,'&quot;')}" data-reference="${(r.reference||'').replace(/"/g,'&quot;')}" data-Company="${(r.company_name||'').replace(/"/g,'&quot;')}" data-email="${(r.email||'').replace(/"/g,'&quot;')}" data-state="${(r.state||'').replace(/"/g,'&quot;')}" data-city="${(r.city||'').replace(/"/g,'&quot;')}">Edit</button>
+              <button class="linkbtn danger" onclick="deleteContact(${r.id})">Delete</button>
+              <button class="linkbtn view-history" onclick="openContactHistory(${r.id})">View History</button>
+            </td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table>`;
+
+      const rowCbs=Array.from(document.querySelectorAll('.rowCheck'));
+      const selectAllCb=document.getElementById('selectAllCb');
+      function syncSelectAllState(){
+        const key=getSearchKey();
+        if(scopeIds&&scopeKey===key){const total=scopeIds.length;if(!total){selectAllCb.checked=false;selectAllCb.indeterminate=false;return;}let cnt=0;for(const id of scopeIds)if(selectedIds.has(id))cnt++;if(!cnt){selectAllCb.checked=false;selectAllCb.indeterminate=false;}else if(cnt===total){selectAllCb.checked=true;selectAllCb.indeterminate=false;}else{selectAllCb.checked=false;selectAllCb.indeterminate=true;}return;}
+        const total=rowCbs.length;const cnt=rowCbs.filter(cb=>cb.checked).length;
+        if(!total||!cnt){selectAllCb.checked=false;selectAllCb.indeterminate=false;}
+        else if(cnt===total){selectAllCb.checked=true;selectAllCb.indeterminate=false;}
+        else{selectAllCb.checked=false;selectAllCb.indeterminate=true;}
+      }
+      rowCbs.forEach(cb=>{cb.addEventListener('change',e=>{const id=String(e.target.dataset.id||'');if(!id)return;if(e.target.checked)selectedIds.add(id);else selectedIds.delete(id);updateCallSelectedButton();syncSelectAllState();});});
+      selectAllCb.addEventListener('change',async e=>{const shouldCheck=!!e.target.checked;try{selectAllCb.disabled=true;loading(shouldCheck?'Selecting all...':'Unselecting all...');const ids=await fetchScopeIdsIfNeeded();if(shouldCheck)ids.forEach(id=>selectedIds.add(id));else ids.forEach(id=>selectedIds.delete(id));updateCallSelectedButton();loadingClose();await loadContacts(currentPage);toast(shouldCheck?'Selected all':'Unselected all','success');}catch(err){loadingClose();toast('Error selecting all.','error');syncSelectAllState();}finally{selectAllCb.disabled=false;}});
+      syncSelectAllState();updateCallSelectedButton();
+    }
+
+    function openContactHistory(id){window.open(`/contacts/${id}/history`,'_blank');}
+    function openAddModal(){addPhoneInput.value='';addReferenceInput.value='';addCompanyInput.value='';addEmailInput.value='';addStateInput.value='';addCityInput.value='';addModalBackdrop.classList.add('show');setTimeout(()=>addPhoneInput.focus(),0);}
+    function closeAddModal(){addModalBackdrop.classList.remove('show');}
+    openAddModalBtn.addEventListener('click',openAddModal);
+    addSaveBtn.addEventListener('click',async()=>{
+      const phone=(addPhoneInput.value||'').trim();const reference=(addReferenceInput.value||'').trim();const Company=(addCompanyInput.value||'').trim();const em=(addEmailInput.value||'').trim();const st=(addStateInput.value||'').trim();const ct=(addCityInput.value||'').trim();
+      if(!phone){toast('Phone is required.','error');return;}if(!phone.startsWith('+')){toast('Phone must start with + (E.164).','error');return;}
+      loading('Saving contact...');addSaveBtn.disabled=true;
+      try{const res=await fetch('/api/contacts',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({phone,reference,company_name:Company,state:st,city:ct,email:em})});const data=await res.json().catch(()=>({}));if(!res.ok||!data.ok){loadingClose();toast(data.error||'Unable to save','error');return;}loadingClose();toast('Contact saved.','success');closeAddModal();scopeIds=null;scopeKey='';currentPage=1;loadContacts();}
+      catch(e){loadingClose();toast('Network error.','error');}finally{addSaveBtn.disabled=false;}
+    });
+    function openBulkModal(){bulkFileInput.value='';bulkModalBackdrop.classList.add('show');}
+    function closeBulkModal(){bulkModalBackdrop.classList.remove('show');}
+    openBulkModalBtn.addEventListener('click',openBulkModal);
+    downloadTemplateBtn.addEventListener('click',()=>{window.location.href='/api/contacts/bulk_template';toast('Downloading template...','success',1200);});
+    bulkUploadBtn.addEventListener('click',async()=>{
+      const file=bulkFileInput.files&&bulkFileInput.files[0];if(!file){toast('Please choose a CSV file.','error');return;}if(!(file.name||'').toLowerCase().endsWith('.csv')){toast('Only .csv files allowed.','error');return;}
+      const fd=new FormData();fd.append('file',file);loading('Uploading CSV...');bulkUploadBtn.disabled=true;
+      try{const res=await fetch('/api/contacts/bulk_upload',{method:'POST',body:fd});const data=await res.json().catch(()=>({}));loadingClose();if(!res.ok||!data.ok){toast(data.error||'Bulk upload failed.','error');return;}
+        const inserted=data.inserted||0,skipped=data.skipped_existing||0,invalid=data.invalid||0,errors=data.errors||[];
+        let html=`<div style="text-align:left;font-size:13px;line-height:1.4;"><div><b>Inserted:</b> ${inserted}</div><div><b>Skipped:</b> ${skipped}</div><div><b>Invalid:</b> ${invalid}</div></div>`;
+        if(errors.length){const show=errors.slice(0,10);html+=`<div style="margin-top:10px;text-align:left;font-size:12px;color:#6b7280;"><b>Issues (first ${show.length}):</b><ul style="margin:6px 0 0 18px;padding:0;">${show.map(e=>`<li>Row ${e.row}: ${e.phone||''} — ${e.error}</li>`).join('')}</ul></div>`;}
+        await Swal.fire({title:'Bulk upload complete',icon:inserted>0?'success':'info',html,confirmButtonText:'OK'});
+        closeBulkModal();scopeIds=null;scopeKey='';currentPage=1;loadContacts();
+      }catch(e){loadingClose();toast('Network error during bulk upload.','error');}finally{bulkUploadBtn.disabled=false;}
+    });
+    document.getElementById('searchBtn').addEventListener('click',()=>{currentPage=1;loadContacts();});
+    document.getElementById('clearSearchBtn').addEventListener('click',()=>{searchInput.value='';currentPage=1;scopeIds=null;scopeKey='';loadContacts();});
+    callSelectedBtn.addEventListener('click',()=>{const ids=Array.from(selectedIds).map(x=>parseInt(x,10)).filter(n=>Number.isFinite(n)&&n>0);if(!ids.length)return;ids.sort((a,b)=>a-b);sessionStorage.setItem('selectedContactIds',JSON.stringify(ids));window.location.href='/contacts/selected';});
+    prevBtn.addEventListener('click',()=>{if(currentPage>1)loadContacts(currentPage-1);});
+    nextBtn.addEventListener('click',()=>{if(currentPage<totalPages)loadContacts(currentPage+1);});
+
+    async function callContact(contactId){loading('Starting call...');try{const res=await fetch(`/api/contacts/${contactId}/call`,{method:'POST'});const data=await res.json().catch(()=>({}));loadingClose();if(!res.ok||!data.ok){toast(data.error||'Unable to start call','error');return;}toast(`Calling ${data.phone||''}...`,'success');loadContacts(currentPage);}catch(e){loadingClose();toast('Network error.','error');}}
+    async function toggleDnc(contactId,state){const enable=(state!=='do_not_call')?'1':'0';loading(enable==='1'?'Setting DNC...':'Removing DNC...');try{const res=await fetch(`/api/contacts/${contactId}/do_not_call`,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({enabled:enable})});const data=await res.json().catch(()=>({}));loadingClose();if(!res.ok||!data.ok){toast('Error updating DNC.','error');return;}toast(enable==='1'?'DNC enabled.':'DNC removed.','success');loadContacts(currentPage);}catch(e){loadingClose();toast('Network error.','error');}}
+    async function deleteContact(contactId){const ok=await confirmSwal('Delete this contact?','This action cannot be undone.');if(!ok)return;loading('Deleting...');try{const res=await fetch('/api/contacts/'+contactId,{method:'DELETE'});const data=await res.json().catch(()=>({}));loadingClose();if(!res.ok||!data.ok){toast('Error deleting contact.','error');return;}toast('Contact deleted.','success');scopeIds=null;scopeKey='';loadContacts();}catch(e){loadingClose();toast('Network error.','error');}}
+    function openEditModal(btnEl){editingId=btnEl.dataset.id;editPhoneInput.value=btnEl.dataset.phone||'';editReferenceInput.value=btnEl.dataset.reference||'';editCompanyInput.value=btnEl.dataset.Company||'';editEmailInput.value=btnEl.dataset.email||'';editStateInput.value=btnEl.dataset.state||'';editCityInput.value=btnEl.dataset.city||'';editModalBackdrop.classList.add('show');}
+    function closeEditModal(){editingId=null;editModalBackdrop.classList.remove('show');}
+    editSaveBtn.addEventListener('click',async()=>{if(!editingId){closeEditModal();return;}const phone=(editPhoneInput.value||'').trim();const reference=(editReferenceInput.value||'').trim();const Company=(editCompanyInput.value||'').trim();const em=(editEmailInput.value||'').trim();const st=(editStateInput.value||'').trim();const ct=(editCityInput.value||'').trim();if(!phone){toast('Phone is required.','error');return;}if(!phone.startsWith('+')){toast('Phone must start with + (E.164).','error');return;}loading('Updating...');try{const res=await fetch('/api/contacts/'+editingId,{method:'PUT',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({phone,reference,company_name:Company,state:st,city:ct,email:em})});const data=await res.json().catch(()=>({}));loadingClose();if(!res.ok||!data.ok){toast(data.error||'Error updating','error');return;}toast('Contact updated.','success');closeEditModal();scopeIds=null;scopeKey='';loadContacts(currentPage);}catch(e){loadingClose();toast('Network error.','error');}});
+    async function toggleActive(contactId,currentDbValue){const currentVal=String(currentDbValue)==='1'?1:0;const newStatus=currentVal===0?1:0;loading(newStatus===0?'Activating...':'Deactivating...');try{const res=await fetch('/api/contacts/'+contactId+'/active',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({is_active:String(newStatus)})});const data=await res.json().catch(()=>({}));loadingClose();if(!res.ok||!data.ok){toast('Error updating status.','error');return;}toast(newStatus===0?'Contact activated.':'Contact deactivated.','success');loadContacts(currentPage);}catch(e){loadingClose();toast('Network error.','error');}}
+
+    editModalBackdrop.addEventListener('click',e=>{if(e.target===editModalBackdrop)closeEditModal();});
+    addModalBackdrop.addEventListener('click',e=>{if(e.target===addModalBackdrop)closeAddModal();});
+    bulkModalBackdrop.addEventListener('click',e=>{if(e.target===bulkModalBackdrop)closeBulkModal();});
+    document.addEventListener('DOMContentLoaded',()=>loadContacts());
+  </script>
+  {% include "include/footer.html" %}
+</body>
+</html>

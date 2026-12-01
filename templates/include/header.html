@@ -1,0 +1,371 @@
+<!-- templates/include/header.html -->
+<!-- ═══════════════════════════════════════════════════════════════
+     GLOBAL SIDEBAR + TOPBAR — included on every authenticated page
+     ═══════════════════════════════════════════════════════════════ -->
+<style>
+  /* ── Reset & base ── */
+  *, *::before, *::after { box-sizing: border-box; }
+
+  html { height: 100%; }
+
+  body {
+    margin: 0;
+    font-family: 'Segoe UI', system-ui, -apple-system, Arial, sans-serif;
+    background: #f0f4f8;
+    color: #1e293b;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ── Background ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background:
+      radial-gradient(ellipse 60% 40% at 10% 5%,  rgba(59,130,246,.06)  0%, transparent 60%),
+      radial-gradient(ellipse 40% 30% at 90% 90%,  rgba(99,102,241,.05) 0%, transparent 60%),
+      linear-gradient(160deg, #f0f4f8 0%, #e8eef6 60%, #f0f4f8 100%);
+  }
+  body::after {
+    content: '';
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background-image: radial-gradient(rgba(59,130,246,.04) 1px, transparent 1px);
+    background-size: 28px 28px;
+  }
+
+  /* ── App shell ── */
+  .app-shell {
+    position: relative; z-index: 1;
+    display: flex;
+    min-height: 100vh;
+  }
+
+  /* ══════════════════════════════════════
+     SIDEBAR
+  ══════════════════════════════════════ */
+  .sidebar {
+    width: 220px;
+    flex-shrink: 0;
+    background: #ffffff;
+    border-right: 1px solid #e2e8f0;
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    top: 0; left: 0; bottom: 0;
+    z-index: 100;
+    transition: transform .25s cubic-bezier(.4,0,.2,1);
+    box-shadow: 2px 0 8px rgba(0,0,0,.03);
+  }
+
+  /* Brand */
+  .sidebar-brand {
+    padding: 20px 18px 16px;
+    border-bottom: 1px solid #e2e8f0;
+    display: flex; align-items: center; gap: 10px;
+    text-decoration: none;
+  }
+  .sidebar-brand-icon {
+    width: 36px; height: 36px; border-radius: 10px;
+    background: linear-gradient(135deg, #2563eb, #4f46e5);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 17px; flex-shrink: 0;
+    box-shadow: 0 4px 12px rgba(37,99,235,.3);
+  }
+  .sidebar-brand-text { line-height: 1.2; }
+  .sidebar-brand-name { font-size: 13px; font-weight: 700; color: #1e293b; }
+  .sidebar-brand-sub  { font-size: 10px; color: #94a3b8; margin-top: 1px; }
+
+  /* Nav */
+  .sidebar-nav {
+    flex: 1; overflow-y: auto; padding: 10px 10px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(0,0,0,.08) transparent;
+  }
+  .sidebar-nav::-webkit-scrollbar { width: 4px; }
+  .sidebar-nav::-webkit-scrollbar-thumb { background: rgba(0,0,0,.08); border-radius: 4px; }
+
+  .nav-section-label {
+    font-size: 9px; font-weight: 700; letter-spacing: .1em;
+    text-transform: uppercase; color: #94a3b8;
+    padding: 10px 8px 4px;
+  }
+
+  .nav-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 9px 10px;
+    border-radius: 10px;
+    text-decoration: none;
+    color: #64748b;
+    font-size: 13px; font-weight: 500;
+    transition: all .15s;
+    cursor: pointer;
+    border: none; background: none; width: 100%; text-align: left;
+    margin-bottom: 2px;
+  }
+  .nav-item:hover {
+    background: #f1f5f9;
+    color: #1e293b;
+  }
+  .nav-item.active {
+    background: #eff6ff;
+    color: #2563eb;
+    border: 1px solid #bfdbfe;
+  }
+  .nav-item.active .nav-icon { opacity: 1; }
+  .nav-icon { font-size: 15px; flex-shrink: 0; opacity: .7; width: 20px; text-align: center; }
+  .nav-label { flex: 1; }
+
+  /* Logout at bottom */
+  .sidebar-footer {
+    padding: 10px;
+    border-top: 1px solid #e2e8f0;
+  }
+  .nav-item.logout {
+    color: #dc2626;
+  }
+  .nav-item.logout:hover {
+    background: #fef2f2;
+    color: #dc2626;
+  }
+
+  /* ══════════════════════════════════════
+     TOPBAR
+  ══════════════════════════════════════ */
+  .topbar {
+    position: fixed;
+    top: 0; left: 220px; right: 0;
+    height: 56px;
+    background: rgba(255,255,255,.92);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid #e2e8f0;
+    display: flex; align-items: center;
+    padding: 0 24px;
+    z-index: 99;
+    gap: 12px;
+  }
+
+  /* Hamburger (mobile) */
+  .topbar-hamburger {
+    display: none;
+    background: none; border: none; cursor: pointer;
+    color: #64748b; font-size: 20px; padding: 4px;
+  }
+
+  .topbar-title {
+    font-size: 14px; font-weight: 600; color: #334155;
+    flex: 1;
+  }
+
+  .topbar-logo {
+    height: 28px; width: auto; object-fit: contain;
+    opacity: .85;
+  }
+
+  .topbar-user {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 12px; color: #64748b;
+  }
+  .topbar-avatar {
+    width: 28px; height: 28px; border-radius: 50%;
+    background: linear-gradient(135deg, #2563eb, #4f46e5);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 700; color: #fff;
+    flex-shrink: 0;
+  }
+
+  /* ══════════════════════════════════════
+     MAIN CONTENT AREA
+  ══════════════════════════════════════ */
+  .main-content {
+    margin-left: 220px;
+    padding-top: 56px;
+    flex: 1;
+    min-width: 0;
+    position: relative; z-index: 1;
+  }
+
+  /* ══════════════════════════════════════
+     MOBILE OVERLAY
+  ══════════════════════════════════════ */
+  .sidebar-overlay {
+    display: none;
+    position: fixed; inset: 0; z-index: 99;
+    background: rgba(0,0,0,.3);
+    backdrop-filter: blur(2px);
+  }
+
+  /* ══════════════════════════════════════
+     RESPONSIVE
+  ══════════════════════════════════════ */
+  @media (max-width: 768px) {
+    .sidebar {
+      transform: translateX(-100%);
+    }
+    .sidebar.open {
+      transform: translateX(0);
+    }
+    .sidebar-overlay.open {
+      display: block;
+    }
+    .topbar {
+      left: 0;
+    }
+    .topbar-hamburger {
+      display: block;
+    }
+    .main-content {
+      margin-left: 0;
+    }
+  }
+
+  /* ══════════════════════════════════════
+     PAGE CONTENT WRAPPER (used by pages)
+  ══════════════════════════════════════ */
+  .page-wrap {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 24px 24px 80px;
+  }
+
+  /* ══════════════════════════════════════
+     GLASS CARD (shared component) — now light
+  ══════════════════════════════════════ */
+  .g-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    box-shadow: 0 4px 16px rgba(0,0,0,.04), 0 1px 3px rgba(0,0,0,.06);
+  }
+
+  /* ══════════════════════════════════════
+     LIVE INDICATOR DOT
+  ══════════════════════════════════════ */
+  .live-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: #10b981;
+    box-shadow: 0 0 0 0 rgba(16,185,129,.4);
+    animation: livePulse 2s infinite;
+    display: inline-block;
+  }
+  @keyframes livePulse {
+    0%   { box-shadow: 0 0 0 0   rgba(16,185,129,.4); }
+    70%  { box-shadow: 0 0 0 7px rgba(16,185,129,0);  }
+    100% { box-shadow: 0 0 0 0   rgba(16,185,129,0);  }
+  }
+</style>
+
+<!-- ── Sidebar ── -->
+<div class="sidebar" id="sidebar">
+  <a class="sidebar-brand" href="/ui">
+    <div class="sidebar-brand-icon">🤖</div>
+    <div class="sidebar-brand-text">
+      <div class="sidebar-brand-name">Corel AI Calling</div>
+      <div class="sidebar-brand-sub">Support Automation</div>
+    </div>
+  </a>
+
+  <nav class="sidebar-nav">
+    <div class="nav-section-label">Main</div>
+
+    <a class="nav-item" href="/ui" data-path="/ui">
+      <span class="nav-icon">📞</span>
+      <span class="nav-label">Dialer</span>
+    </a>
+
+    <a class="nav-item" href="/history" data-path="/history">
+      <span class="nav-icon">🕘</span>
+      <span class="nav-label">Call History</span>
+    </a>
+
+    <a class="nav-item" href="/day-wise-calls" data-path="/day-wise-calls">
+      <span class="nav-icon">📅</span>
+      <span class="nav-label">Day Wise Calls</span>
+    </a>
+
+    <a class="nav-item" href="/contacts" data-path="/contacts">
+      <span class="nav-icon">👤</span>
+      <span class="nav-label">Contacts</span>
+    </a>
+
+    <div class="nav-section-label">Reports</div>
+
+    <a class="nav-item" href="/followup-report" data-path="/followup-report">
+      <span class="nav-icon">📊</span>
+      <span class="nav-label">Follow-Up Report</span>
+    </a>
+
+    <a class="nav-item" href="/salesforce-tickets" data-path="/salesforce-tickets">
+      <span class="nav-icon">🎫</span>
+      <span class="nav-label">Salesforce Tickets</span>
+    </a>
+
+    <div class="nav-section-label">Admin</div>
+
+    <a class="nav-item" href="/users" data-path="/users">
+      <span class="nav-icon">👥</span>
+      <span class="nav-label">Users</span>
+    </a>
+  </nav>
+
+  <div class="sidebar-footer">
+    <a class="nav-item logout" href="/logout">
+      <span class="nav-icon">⎋</span>
+      <span class="nav-label">Logout</span>
+    </a>
+  </div>
+</div>
+
+<!-- ── Mobile overlay ── -->
+<div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
+
+<!-- ── Topbar ── -->
+<div class="topbar">
+  <button class="topbar-hamburger" onclick="toggleSidebar()" aria-label="Menu">☰</button>
+  <img class="topbar-logo" src="/static/images/color-logo.svg" alt="ICT360"
+       onerror="this.style.display='none'" />
+  <div class="topbar-title" id="topbarTitle">AI Calling System</div>
+  {% if request.session.get("user") %}
+  <div class="topbar-user">
+    <div class="topbar-avatar">{{ (request.session.get("user", {}).get("username", "U") or "U")[0].upper() }}</div>
+    <span>{{ request.session.get("user", {}).get("username", "") }}</span>
+  </div>
+  {% endif %}
+</div>
+
+<!-- ── Main content wrapper opens here ── -->
+<div class="main-content">
+
+<script>
+  /* ── Active nav item ── */
+  (function() {
+    const path = window.location.pathname;
+    const items = document.querySelectorAll('.nav-item[data-path]');
+    let bestMatch = null, bestLen = 0;
+    items.forEach(item => {
+      const p = item.getAttribute('data-path');
+      if (path === p || (p !== '/' && path.startsWith(p))) {
+        if (p.length > bestLen) { bestLen = p.length; bestMatch = item; }
+      }
+    });
+    if (bestMatch) bestMatch.classList.add('active');
+
+    /* Set topbar title from active nav label */
+    const titleEl = document.getElementById('topbarTitle');
+    if (bestMatch && titleEl) {
+      const label = bestMatch.querySelector('.nav-label');
+      if (label) titleEl.textContent = label.textContent.trim();
+    }
+  })();
+
+  /* ── Mobile sidebar toggle ── */
+  function toggleSidebar() {
+    document.getElementById('sidebar').classList.toggle('open');
+    document.getElementById('sidebarOverlay').classList.toggle('open');
+  }
+  function closeSidebar() {
+    document.getElementById('sidebar').classList.remove('open');
+    document.getElementById('sidebarOverlay').classList.remove('open');
+  }
+</script>

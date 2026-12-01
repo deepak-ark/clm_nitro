@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bulk Dial — Corel AI Calling</title>
+  <style>
+    .page-wrap { max-width: 1400px; margin: 0 auto; padding: 24px 24px 60px; }
+    .top-card { padding: 20px 22px; margin-bottom: 20px; }
+    .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+    .card-title { font-size: 18px; font-weight: 700; color: #1e293b; }
+    .status-line { font-size: 13px; color: #64748b; margin-top: 4px; min-height: 18px; }
+    .meta-line   { font-size: 12px; color: #94a3b8; margin-top: 3px; min-height: 16px; }
+    .panel-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .btn { padding: 9px 16px; border-radius: 10px; border: 1px solid #e2e8f0; background: #ffffff; color: #475569; font-size: 13px; font-weight: 600; cursor: pointer; transition: all .15s; white-space: nowrap; }
+    .btn:hover { background: #f1f5f9; color: #1e293b; }
+    .btn.primary { background: #eff6ff; border-color: #bfdbfe; color: #2563eb; }
+    .btn.primary:hover { background: #dbeafe; }
+    .btn.danger  { background: #fef2f2; border-color: #fecaca; color: #dc2626; }
+    .btn.danger:hover  { background: #fee2e2; }
+    .btn:disabled { opacity: .4; cursor: not-allowed; }
+    .table-card { padding: 20px 22px; overflow-x: auto; }
+    table { width: 100%; min-width: 1100px; border-collapse: collapse; font-size: 13px; }
+    thead tr { background: #f8fafc; }
+    th { padding: 10px 10px; text-align: left; font-size: 10px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: #64748b; border-bottom: 1px solid #e2e8f0; white-space: nowrap; position: sticky; top: 0; background: #ffffff; z-index: 2; }
+    td { padding: 9px 10px; border-bottom: 1px solid #f1f5f9; color: #475569; vertical-align: top; font-size: 13px; }
+    tbody tr:hover { background: #f8fafc; }
+    tbody tr:last-child td { border-bottom: none; }
+    .pill { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; margin-left: 4px; }
+    .pill-pending  { background: #eff6ff; color: #2563eb; border: 1px solid #bfdbfe; }
+    .pill-waiting  { background: #fffbeb; color: #d97706; border: 1px solid #fde68a; }
+    .pill-dialing  { background: #fffbeb; color: #d97706; border: 1px solid #fde68a; }
+    .pill-incall   { background: #f5f3ff; color: #6d28d9; border: 1px solid #ddd6fe; }
+    .pill-done     { background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; }
+    .pill-failed   { background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; }
+    .pill-stopped  { background: #fffbeb; color: #d97706; border: 1px solid #fde68a; }
+    .pill-custom   { background: #f8fafc; color: #475569; border: 1px solid #e2e8f0; }
+    .err-text { margin-top: 4px; font-size: 11px; color: #dc2626; }
+    .link-btn { color: #2563eb; text-decoration: none; font-size: 12px; font-weight: 600; }
+    .link-btn:hover { color: #1d4ed8; text-decoration: underline; }
+    .rowbtn { padding: 5px 10px; border-radius: 8px; border: 1px solid #bfdbfe; background: #eff6ff; color: #2563eb; font-size: 11px; font-weight: 600; cursor: pointer; transition: all .12s; }
+    .rowbtn:hover { background: #dbeafe; color: #1d4ed8; }
+    .rowbtn:disabled { opacity: .4; cursor: not-allowed; }
+    .empty-state { text-align: center; color: #94a3b8; padding: 32px 8px; font-size: 13px; }
+    /* Modal */
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.3); backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; z-index: 999; }
+    .modal-backdrop.show { display: flex; }
+    .modal { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 22px 24px 20px; max-width: 680px; width: 100%; box-shadow: 0 20px 50px rgba(0,0,0,.1); }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; gap: 10px; }
+    .modal-title { font-size: 15px; font-weight: 700; color: #1e293b; }
+    .modal-close { border: none; background: transparent; cursor: pointer; font-size: 20px; color: #94a3b8; line-height: 1; }
+    .modal-close:hover { color: #1e293b; }
+    textarea { width: 100%; min-height: 180px; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; font-size: 13px; resize: vertical; background: #f8fafc; color: #1e293b; outline: none; }
+    textarea:focus { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,.1); }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  {% include "include/header.html" %}
+  <div class="page-wrap">
+
+    <div class="g-card top-card">
+      <div class="card-head">
+        <div>
+          <div class="card-title">📞 Bulk Dial: Selected Contacts</div>
+          <div class="status-line" id="status"></div>
+          <div class="meta-line"   id="meta"></div>
+        </div>
+        <div class="panel-actions">
+          <button id="startBtn"    class="btn primary" disabled>▶ Dial Calls</button>
+          <button id="greetAllBtn" class="btn"         disabled>✏️ Greeting (All)</button>
+          <button id="stopBtn"     class="btn danger"  disabled>⏹ Stop</button>
+          <a class="btn" href="/contacts">← Back to Contacts</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="g-card table-card">
+      <div id="tableWrap"><div class="empty-state">Loading selected contacts…</div></div>
+    </div>
+
+  </div>
+
+  <!-- Greeting Modal -->
+  <div id="greetModalBackdrop" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <div class="modal-title" id="greetTitle">Greeting</div>
+        <button class="modal-close" type="button" onclick="closeGreetingModal()">&times;</button>
+      </div>
+      <textarea id="greetTextarea"></textarea>
+      <div class="modal-actions">
+        <button class="btn" type="button" onclick="resetGreetingToDefault()">Reset to Default</button>
+        <button class="btn primary" type="button" onclick="saveGreetingOverride()">Save</button>
+      </div>
+    </div>
+  </div>
+
+  {% include "include/footer.html" %}
+
+  <script>
+    const statusEl  = document.getElementById('status');
+    const metaEl    = document.getElementById('meta');
+    const tableWrap = document.getElementById('tableWrap');
+    const startBtn  = document.getElementById('startBtn');
+    const stopBtn   = document.getElementById('stopBtn');
+    const greetAllBtn = document.getElementById('greetAllBtn');
+    const greetModalBackdrop = document.getElementById('greetModalBackdrop');
+    const greetTitle    = document.getElementById('greetTitle');
+    const greetTextarea = document.getElementById('greetTextarea');
+
+    const DEFAULT_GREETING_SCRIPT = `ICT360 provides a KMS platform that helps Companys deliver a Tech-Ed ecosystem for students from grades one to twelve. ICT360 has over twenty years of experience in the Education, Media, and Entertainment industries. Our parent company, ARK Infosolutions Private Limited, is India's largest technology distributor for animation, gaming, film VFX, and OTT platforms like Netflix and Hotstar. If the Company is interested, we can schedule a short ten to fifteen minute demo to showcase the KMS portal and key features.`;
+
+    (() => { try { sessionStorage.removeItem("bulkGreetingOverrides"); } catch(e){} })();
+
+    const STORAGE_IDS_KEY   = "selectedContactIds";
+    const STORAGE_GREET_KEY = "bulkGreetingOverrides";
+    const GLOBAL_GREET_KEY  = "__all__";
+
+    let selectedIds = [], rows = [], dialState = {}, greetingOverrides = {};
+    let autoRunning = false, stopRequested = false, modalContactId = null;
+    const TERMINAL = new Set(["completed","busy","failed","no-answer","canceled"]);
+
+    function setStatus(msg) { statusEl.textContent = msg || ''; }
+    function setMeta(msg)   { metaEl.textContent   = msg || ''; }
+    function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+    function loadGreetingOverrides() { try { const raw = sessionStorage.getItem(STORAGE_GREET_KEY); const obj = JSON.parse(raw||"{}"); greetingOverrides = (obj&&typeof obj==='object') ? obj : {}; } catch(e) { greetingOverrides = {}; } }
+    function persistGreetingOverrides() { try { sessionStorage.setItem(STORAGE_GREET_KEY, JSON.stringify(greetingOverrides||{})); } catch(e) {} }
+    function parseIds() { try { const stored = sessionStorage.getItem(STORAGE_IDS_KEY); const arr = JSON.parse(stored||"[]"); if(!Array.isArray(arr)) return []; const ids = arr.map(x=>parseInt(x,10)).filter(n=>Number.isFinite(n)&&n>0); const seen=new Set(),out=[]; for(const id of ids){if(!seen.has(id)){seen.add(id);out.push(id);}} return out; } catch(e) { return []; } }
+
+    function pillFor(st) {
+      if(st==="pending")  return["pill-pending","Pending"];
+      if(st==="waiting")  return["pill-waiting","Waiting"];
+      if(st==="dialing")  return["pill-dialing","Dialing…"];
+      if(st==="in_call")  return["pill-incall","In Call"];
+      if(st==="done")     return["pill-done","Done"];
+      if(st==="failed")   return["pill-failed","Failed"];
+      if(st==="stopped")  return["pill-stopped","Stopped"];
+      return["pill-pending",st||"Pending"];
+    }
+
+    function hasPerContactGreeting(id) { const t=(greetingOverrides[String(id)]||"").trim(); return !!(t&&t!==DEFAULT_GREETING_SCRIPT.trim()); }
+    function hasGlobalGreeting()       { const t=(greetingOverrides[GLOBAL_GREET_KEY]||"").trim(); return !!(t&&t!==DEFAULT_GREETING_SCRIPT.trim()); }
+    function hasCustomGreeting(id)     { return hasPerContactGreeting(id)||hasGlobalGreeting(); }
+
+    function render() {
+      if(!rows||!rows.length) { tableWrap.innerHTML='<div class="empty-state">No contacts selected.</div>'; setMeta(""); startBtn.disabled=true; stopBtn.disabled=true; return; }
+      const doneCount   = rows.filter(r=>(dialState[r.id]?.status||"pending")==="done").length;
+      const failedCount = rows.filter(r=>(dialState[r.id]?.status||"pending")==="failed").length;
+      const pendingCount= rows.filter(r=>{ const st=dialState[r.id]?.status||"pending"; return st==="pending"||st==="waiting"; }).length;
+      setMeta(`Total: ${rows.length} · Pending: ${pendingCount} · Done: ${doneCount} · Failed: ${failedCount} · Running: ${autoRunning?"Yes":"No"}`);
+      tableWrap.innerHTML=`<table>
+        <thead><tr>
+          <th style="width:60px;">S.No</th><th>Phone</th><th>Reference</th><th>Company</th><th>State</th><th>City</th>
+          <th style="width:200px;">Dial Status</th><th style="width:160px;">Call Status</th>
+          <th style="width:140px;">Console</th><th style="width:150px;">Actions</th>
+        </tr></thead>
+        <tbody>${rows.map((r,idx)=>{
+          const st=dialState[r.id]?.status||"pending";
+          const sid=dialState[r.id]?.sid||"";
+          const final=dialState[r.id]?.final||"";
+          const err=dialState[r.id]?.error||"";
+          const[pillClass,pillText]=pillFor(st);
+          const perCustom=hasPerContactGreeting(r.id);
+          const globalCustom=(!perCustom&&hasGlobalGreeting());
+          return`<tr>
+            <td style="color:#94a3b8;">${idx+1}</td>
+            <td style="color:#1e293b;font-weight:500;">${r.phone||""}</td>
+            <td>${r.reference||""}</td><td>${r.company_name||""}</td><td>${r.state||""}</td><td>${r.city||""}</td>
+            <td>
+              <span class="pill ${pillClass}">${pillText}</span>
+              ${perCustom?`<span class="pill pill-custom">Custom</span>`:(globalCustom?`<span class="pill pill-custom">Custom(All)</span>`:"")}
+              ${err?`<div class="err-text">${err}</div>`:""}
+            </td>
+            <td style="color:#64748b;">${final||""}</td>
+            <td>${sid?`<a class="link-btn" href="/console/${sid}" target="_blank">Open →</a>`:""}</td>
+            <td><button class="rowbtn" data-greet-id="${r.id}">✏️ Greeting</button></td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table>`;
+      document.querySelectorAll('[data-greet-id]').forEach(btn=>{ btn.addEventListener('click',()=>openGreetingModal(btn.getAttribute('data-greet-id'))); });
+    }
+
+    async function loadSelectedContacts() {
+      loadGreetingOverrides(); selectedIds=parseIds();
+      if(!selectedIds.length) { rows=[]; setStatus("No selected IDs found. Go back and select contacts."); render(); return; }
+      setStatus("Loading selected contacts…"); render();
+      try {
+        const res=await fetch("/api/contacts/batch_get",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ids:selectedIds})});
+        const data=await res.json();
+        if(!res.ok||!data.ok){setStatus("Error loading contacts: "+(data.error||""));rows=[];render();return;}
+        const byId=new Map((data.rows||[]).map(r=>[Number(r.id),r]));
+        rows=selectedIds.map(id=>byId.get(id)).filter(Boolean);
+        dialState={};for(const r of rows)dialState[r.id]={status:"pending"};
+        setStatus(`Loaded ${rows.length} contact(s). Click "Dial Calls" to start.`);
+        startBtn.disabled=(rows.length===0); stopBtn.disabled=true; greetAllBtn.disabled=(rows.length===0);
+        autoRunning=false; stopRequested=false; render();
+      } catch(e) { setStatus("Network error while loading contacts."); rows=[]; render(); }
+    }
+
+    async function anyActiveCall() { const res=await fetch("/api/bulk_dial/active"); const data=await res.json().catch(()=>({})); if(!res.ok||!data.ok)return{any_active:false,active_calls:[]}; return{any_active:!!data.any_active,active_calls:data.active_calls||[]}; }
+    async function waitUntilNoActiveCall() { while(true){if(stopRequested)return false;const info=await anyActiveCall();if(!info.any_active)return true;const active=(info.active_calls&&info.active_calls[0])?info.active_calls[0]:null;setStatus(active?`Waiting (active call: ${active.phone||""} · ${active.status||""})…`:"Waiting for active call to end…");await sleep(2500);} }
+    async function getCallStatus(callSid) { const params=new URLSearchParams({call_sid:callSid});const res=await fetch("/api/calls/status?"+params.toString());const data=await res.json().catch(()=>({}));if(!res.ok||!data.ok)return null;return data.status||null; }
+    async function waitUntilCallEnds(callSid) { while(true){if(stopRequested)return null;const st=await getCallStatus(callSid);if(st&&TERMINAL.has(String(st)))return String(st);await sleep(3000);} }
+
+    function getGreetingForContact(contactId) {
+      const key=String(contactId);
+      const per=(greetingOverrides[key]||"").trim();if(per&&per!==DEFAULT_GREETING_SCRIPT.trim())return per;
+      const global=(greetingOverrides[GLOBAL_GREET_KEY]||"").trim();if(global&&global!==DEFAULT_GREETING_SCRIPT.trim())return global;
+      return null;
+    }
+
+    async function dialOne(contact) {
+      dialState[contact.id]={status:"dialing"};render();
+      const greeting_text=getGreetingForContact(contact.id);
+      const payload=greeting_text?{greeting_text}:{};
+      try {
+        const res=await fetch(`/api/bulk_dial/${contact.id}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+        const data=await res.json().catch(()=>({}));
+        if(res.status===409){dialState[contact.id]={status:"waiting",error:"Line busy. Retrying…"};render();return{ok:false,retry:true};}
+        if(!res.ok||!data.ok){dialState[contact.id]={status:"failed",error:(data.error||"Unable to start call")};render();return{ok:false,retry:false};}
+        dialState[contact.id]={status:"in_call",sid:data.sid};setStatus(`Call started for ${data.phone} (SID: ${data.sid}).`);render();
+        const finalStatus=await waitUntilCallEnds(data.sid);
+        dialState[contact.id]={status:"done",sid:data.sid,final:finalStatus||""};setStatus(`Call ended for ${data.phone} · ${finalStatus||"ended"}. Moving to next…`);render();
+        return{ok:true};
+      } catch(e) { dialState[contact.id]={status:"failed",error:"Network error"};render();return{ok:false,retry:false}; }
+    }
+
+    async function runAutoDial() {
+      for(const contact of rows){
+        if(stopRequested)break;
+        const st=dialState[contact.id]?.status||"pending";if(st==="done")continue;
+        dialState[contact.id]={...(dialState[contact.id]||{}),status:"waiting"};render();
+        const free=await waitUntilNoActiveCall();if(!free)break;
+        while(true){if(stopRequested)break;const result=await dialOne(contact);if(result.ok)break;if(result.retry){await sleep(2500);continue;}break;}
+      }
+      autoRunning=false;stopBtn.disabled=true;startBtn.disabled=false;
+      if(stopRequested){setStatus("Stopped.");for(const c of rows){const st=dialState[c.id]?.status||"pending";if(st==="pending"||st==="waiting")dialState[c.id]={...(dialState[c.id]||{}),status:"stopped"};}render();return;}
+      setStatus("Bulk dial complete.");render();
+    }
+
+    function startAutoDial(){if(autoRunning||!rows||!rows.length)return;autoRunning=true;stopRequested=false;startBtn.disabled=true;stopBtn.disabled=false;setStatus("Bulk dial running…");render();runAutoDial();}
+    startBtn.addEventListener("click",startAutoDial);
+    stopBtn.addEventListener("click",()=>{stopRequested=true;stopBtn.disabled=true;setStatus("Stopping after current step…");});
+    greetAllBtn.addEventListener("click",()=>openGreetingModal(GLOBAL_GREET_KEY));
+
+    function openGreetingModal(contactId){
+      modalContactId=String(contactId);
+      const isAll=(modalContactId===GLOBAL_GREET_KEY);
+      if(isAll){greetTitle.textContent="Greeting: All Selected Contacts";}
+      else{const contact=rows.find(r=>String(r.id)===modalContactId);const titleCompany=contact?(contact.company_name||contact.phone||`ID ${modalContactId}`):`ID ${modalContactId}`;greetTitle.textContent=`Greeting: ${titleCompany}`;}
+      const existing=(greetingOverrides[modalContactId]||"").trim();
+      greetTextarea.value=existing||DEFAULT_GREETING_SCRIPT;
+      greetModalBackdrop.classList.add("show");
+    }
+    function closeGreetingModal(){modalContactId=null;greetModalBackdrop.classList.remove("show");}
+    function resetGreetingToDefault(){if(!modalContactId)return;greetTextarea.value=DEFAULT_GREETING_SCRIPT;}
+    function saveGreetingOverride(){if(!modalContactId)return;const text=(greetTextarea.value||"").trim();if(!text||text===DEFAULT_GREETING_SCRIPT.trim())delete greetingOverrides[modalContactId];else greetingOverrides[modalContactId]=text;persistGreetingOverrides();closeGreetingModal();render();}
+    greetModalBackdrop.addEventListener("click",e=>{if(e.target===greetModalBackdrop)closeGreetingModal();});
+    document.addEventListener("DOMContentLoaded",loadSelectedContacts);
+  </script>
+</body>
+</html>

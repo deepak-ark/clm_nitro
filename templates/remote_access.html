@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Remote Access — Corel AI Calling</title>
+  <style>
+    .page-wrap { max-width: 1400px; margin: 0 auto; padding: 24px 24px 60px; }
+    .filter-card { padding: 20px 22px; margin-bottom: 20px; }
+    .card-title { font-size: 18px; font-weight: 700; color: #1e293b; margin-bottom: 16px; }
+    .filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field label { font-size: 11px; font-weight: 700; color: #64748b; letter-spacing: .06em; text-transform: uppercase; }
+    .field input { padding: 9px 12px; border-radius: 10px; border: 1px solid #e2e8f0; background: #f8fafc; color: #1e293b; font-size: 13px; outline: none; min-width: 160px; transition: border-color .2s, box-shadow .2s; }
+    .field input:focus { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,.1); }
+    .btn { padding: 9px 16px; border-radius: 10px; border: 1px solid #e2e8f0; background: #ffffff; color: #475569; font-size: 13px; font-weight: 600; cursor: pointer; transition: all .15s; white-space: nowrap; }
+    .btn:hover { background: #f1f5f9; color: #1e293b; }
+    .btn.primary { background: #eff6ff; border-color: #bfdbfe; color: #2563eb; }
+    .btn.primary:hover { background: #dbeafe; }
+    .btn:disabled { opacity: .4; cursor: not-allowed; }
+    .table-card { padding: 20px 22px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    thead tr { background: #f8fafc; }
+    th { padding: 10px 12px; text-align: left; font-size: 10px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: #64748b; border-bottom: 1px solid #e2e8f0; white-space: nowrap; }
+    td { padding: 10px 12px; border-bottom: 1px solid #f1f5f9; color: #475569; vertical-align: top; font-size: 13px; }
+    tbody tr:hover { background: #f8fafc; }
+    tbody tr:last-child td { border-bottom: none; }
+    .mono { font-family: 'Courier New', monospace; font-size: 12px; }
+    .muted { color: #94a3b8; font-size: 12px; }
+    .snippet { white-space: pre-wrap; max-width: 400px; font-size: 12px; color: #64748b; }
+    .link-btn { color: #2563eb; text-decoration: none; font-weight: 700; font-size: 12px; }
+    .link-btn:hover { color: #1d4ed8; text-decoration: underline; }
+    .empty { text-align: center; color: #94a3b8; padding: 32px 8px; font-size: 13px; }
+    .error { color: #dc2626; padding: 18px 8px; font-size: 13px; }
+    .pager { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+    .page-info { font-size: 11px; color: #94a3b8; }
+    .page-btns { display: flex; gap: 6px; }
+    .page-btn { padding: 5px 12px; border-radius: 999px; border: 1px solid #e2e8f0; background: #ffffff; color: #64748b; font-size: 11px; font-weight: 600; cursor: pointer; transition: all .12s; }
+    .page-btn:hover:not(:disabled) { background: #f1f5f9; color: #1e293b; }
+    .page-btn:disabled { opacity: .3; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  {% include "include/header.html" %}
+  <div class="page-wrap">
+
+    <div class="g-card filter-card">
+      <div class="card-title">🛰️ Remote Access Requests</div>
+      <div class="filters">
+        <div class="field"><label>Phone</label><input id="fPhone" placeholder="+91..." /></div>
+        <div class="field"><label>Search</label><input id="fQ" placeholder="anydesk, remote, company..." /></div>
+        <div class="field"><label>Start Date</label><input id="fStart" type="date" /></div>
+        <div class="field"><label>End Date</label><input id="fEnd" type="date" /></div>
+        <button class="btn primary" onclick="apply()">🔎 Apply</button>
+        <button class="btn" onclick="refresh()">⟳ Refresh</button>
+        <button class="btn primary" onclick="downloadCsv()">⬇ Export CSV</button>
+      </div>
+    </div>
+
+    <div class="g-card table-card">
+      <table>
+        <thead><tr>
+          <th style="width:170px;">Last Seen (IST)</th>
+          <th style="width:140px;">Phone</th>
+          <th style="width:200px;">Reference / Company</th>
+          <th style="width:120px;">Phrase</th>
+          <th style="width:80px;">Mentions</th>
+          <th>Snippet</th>
+          <th style="width:100px;">Open</th>
+        </tr></thead>
+        <tbody id="tbody"><tr><td colspan="7" class="empty">Loading…</td></tr></tbody>
+      </table>
+      <div class="pager">
+        <div class="page-info" id="pageInfo"></div>
+        <div class="page-btns">
+          <button class="page-btn" id="prevBtn" onclick="prev()">← Prev</button>
+          <button class="page-btn" id="nextBtn" onclick="next()">Next →</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+  <script>
+    let state = { page:1, total_pages:1 };
+    function esc(s){return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+    function fmtIST(iso){if(!iso)return'';return new Date(iso).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'});}
+    function getFilters(){return{phone:document.getElementById('fPhone').value.trim(),q:document.getElementById('fQ').value.trim(),start_date:document.getElementById('fStart').value.trim(),end_date:document.getElementById('fEnd').value.trim()};}
+    function qs(p){const u=new URLSearchParams();Object.entries(p).forEach(([k,v])=>{if(v)u.set(k,v);});return'?'+u.toString();}
+    async function load(page){
+      state.page=page||1;
+      const tb=document.getElementById('tbody');
+      tb.innerHTML=`<tr><td colspan="7" class="empty">Loading…</td></tr>`;
+      const f=getFilters();
+      try{
+        const res=await fetch(`/api/remote-access${qs({...f,page:state.page})}`);
+        const data=await res.json();
+        if(!res.ok||!data.ok){tb.innerHTML=`<tr><td colspan="7" class="error">Error: ${esc(data.error||'Unable to load')}</td></tr>`;return;}
+        state.total_pages=data.total_pages||1;
+        const rows=data.rows||[];
+        if(!rows.length){tb.innerHTML=`<tr><td colspan="7" class="empty">No remote-access requests found.</td></tr>`;}
+        else{tb.innerHTML=rows.map(r=>`<tr>
+          <td><div>${esc(fmtIST(r.last_detected_at))}</div><div class="muted">First: ${esc(fmtIST(r.first_detected_at))}</div></td>
+          <td class="mono">${esc(r.phone||'')}</td>
+          <td><div style="color:#1e293b;font-weight:500;">${esc(r.reference||'')}</div><div class="muted">${esc(r.company_name||'')}</div></td>
+          <td style="color:#d97706;font-weight:700;">${esc(r.matched_phrase||'')}</td>
+          <td style="color:#1e293b;font-weight:700;">${esc(r.mention_count||0)}</td>
+          <td class="snippet">${esc(r.transcript_snippet||'')}</td>
+          <td><a class="link-btn" href="/console/${esc(r.call_sid)}" target="_blank">Console →</a></td>
+        </tr>`).join('');}
+        document.getElementById('pageInfo').textContent=`Page ${data.page} of ${data.total_pages} · Total: ${data.total}`;
+        document.getElementById('prevBtn').disabled=(data.page<=1);
+        document.getElementById('nextBtn').disabled=(data.page>=data.total_pages);
+      }catch(e){tb.innerHTML=`<tr><td colspan="7" class="error">Error: ${esc(e.message)}</td></tr>`;}
+    }
+    function apply(){load(1);}function refresh(){load(state.page);}
+    function prev(){if(state.page>1)load(state.page-1);}function next(){if(state.page<state.total_pages)load(state.page+1);}
+    function downloadCsv(){window.location=`/export/remote-access${qs(getFilters())}`;}
+    load(1);
+  </script>
+  {% include "include/footer.html" %}
+</body>
+</html>

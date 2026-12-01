@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Contact History — Corel AI Calling</title>
+  <style>
+    .page-wrap { max-width: 1100px; margin: 0 auto; padding: 24px 24px 60px; }
+    .top-card { padding: 20px 22px; margin-bottom: 20px; }
+    .card-title { font-size: 18px; font-weight: 700; color: #1e293b; margin-bottom: 4px; }
+    .card-sub { font-size: 12px; color: #64748b; }
+    .contact-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-top: 14px; }
+    @media(max-width:700px){.contact-grid{grid-template-columns:1fr;}}
+    .kv { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; }
+    .k { font-size: 10px; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 4px; }
+    .v { font-size: 13px; color: #1e293b; word-break: break-word; }
+    .refresh-btn { padding: 7px 14px; border-radius: 10px; border: 1px solid #e2e8f0; background: #ffffff; color: #475569; font-size: 12px; font-weight: 600; cursor: pointer; transition: all .15s; }
+    .refresh-btn:hover { background: #f1f5f9; color: #1e293b; }
+    .day { margin-top: 20px; }
+    .day-title { font-weight: 700; color: #475569; font-size: 13px; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid #e2e8f0; }
+    .call-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 16px 18px; margin-bottom: 14px; box-shadow: 0 2px 6px rgba(0,0,0,.03); }
+    .call-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+    .call-title { font-weight: 700; color: #1e293b; font-size: 14px; }
+    .call-meta { font-size: 12px; color: #64748b; margin-top: 4px; line-height: 1.5; }
+    .mono { font-family: 'Courier New', monospace; font-size: 11px; }
+    .pill { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; margin-right: 4px; }
+    .p-ok      { background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; }
+    .p-warn    { background: #fffbeb; color: #d97706; border: 1px solid #fde68a; }
+    .p-bad     { background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; }
+    .p-neutral { background: #eff6ff; color: #2563eb; border: 1px solid #bfdbfe; }
+    .chat { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; }
+    .item { display: flex; margin: 8px 0; }
+    .bubble { max-width: 74%; padding: 10px 13px; border-radius: 12px; line-height: 1.4; white-space: pre-wrap; word-wrap: break-word; font-size: 13px; }
+    .meta { font-size: 10px; color: #94a3b8; margin-top: 5px; }
+    .ai .bubble      { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; }
+    .human .bubble   { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; margin-left: auto; }
+    .human .meta     { text-align: right; }
+    .ai_summary .bubble { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; }
+    .system .bubble, .other .bubble { background: #f8fafc; color: #64748b; }
+    .empty { color: #94a3b8; font-size: 13px; padding: 12px 0; }
+    .error { color: #dc2626; font-size: 13px; padding: 12px 0; }
+    .action-btn { display: inline-flex; align-items: center; gap: 4px; padding: 5px 11px; border-radius: 999px; background: #eff6ff; border: 1px solid #bfdbfe; color: #2563eb; font-size: 11px; font-weight: 600; text-decoration: none; transition: all .12s; }
+    .action-btn:hover { background: #dbeafe; color: #1d4ed8; }
+    @media(max-width:700px){.bubble{max-width:100%;}}
+  </style>
+</head>
+<body>
+  {% include "include/header.html" %}
+  <div class="page-wrap">
+
+    <div class="g-card top-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+        <div>
+          <div class="card-title">📋 Contact Call History</div>
+          <div class="card-sub">All call attempts grouped by date</div>
+        </div>
+        <button class="refresh-btn" onclick="loadAll()">⟳ Refresh</button>
+      </div>
+      <div id="contactBox" class="contact-grid" style="margin-top:14px;"></div>
+    </div>
+
+    <div id="history"></div>
+
+  </div>
+  <script>
+    const contactId="{{ contact_id }}";
+    const historyEl=document.getElementById('history');
+    const contactBox=document.getElementById('contactBox');
+
+    function esc(s){return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+    function fmtIST(dtIso){if(!dtIso)return'';return new Date(dtIso).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'});}
+    function dayKeyIST(dtIso){if(!dtIso)return'Unknown date';return new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',weekday:'long',year:'numeric',month:'short',day:'2-digit'}).format(new Date(dtIso));}
+
+    function pillForOutcome(outcome,callStatus){
+      const o=(outcome||'').toLowerCase();const s=(callStatus||'').toLowerCase();
+      if(o==='responded')return['p-ok','Responded'];
+      if(o==='answered_no_response')return['p-warn','Answered, No Response'];
+      if(o==='no-answer')return['p-warn','No Answer'];
+      if(o==='busy')return['p-warn','Busy'];
+      if(o==='failed')return['p-bad','Failed'];
+      if(o)return['p-neutral',outcome];
+      if(s==='completed')return['p-neutral','Completed'];
+      if(s)return['p-neutral',callStatus];
+      return['p-neutral','Unknown'];
+    }
+
+    function labelForRole(role){if(role==='human')return'Human Message';if(role==='ai_summary')return'Call Summary';if(role==='system')return'System';return'AI Message';}
+
+    function renderContact(c){
+      contactBox.innerHTML=`
+        <div class="kv"><div class="k">Phone</div><div class="v mono">${esc(c.phone)}</div></div>
+        <div class="kv"><div class="k">Reference</div><div class="v">${esc(c.reference)}</div></div>
+        <div class="kv"><div class="k">Company</div><div class="v">${esc(c.company_name)}</div></div>`;
+    }
+
+    function renderHistory(attempts){
+      if(!attempts||!attempts.length){historyEl.innerHTML=`<div class="g-card" style="padding:20px;margin-top:16px;"><div class="empty">No call attempts yet for this contact.</div></div>`;return;}
+      const groups=new Map();
+      attempts.forEach(a=>{const key=dayKeyIST(a.started_at);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(a);});
+      const orderedDays=Array.from(groups.keys()).sort((d1,d2)=>{const a1=groups.get(d1)[0]?.started_at||'';const a2=groups.get(d2)[0]?.started_at||'';return new Date(a1)-new Date(a2);});
+      let globalAttemptNo=0;
+      historyEl.innerHTML=orderedDays.map(day=>{
+        const items=groups.get(day)||[];
+        items.sort((x,y)=>new Date(x.started_at||'')-new Date(y.started_at||''));
+        const callsHtml=items.map(a=>{
+          globalAttemptNo++;
+          const[pc,pt]=pillForOutcome(a.outcome,a.call_status);
+          const transcript=(a.messages||[]).filter(m=>m.role!=='ai_summary');
+          const summaries=(a.messages||[]).filter(m=>m.role==='ai_summary');
+          const summary=summaries.length?summaries[summaries.length-1]:null;
+          const msgHtml=transcript.length?transcript.map(m=>`<div class="item ${esc(m.role)}"><div class="bubble">${esc(m.text)}<div class="meta">${labelForRole(m.role)} · ${fmtIST(m.ts)}</div></div></div>`).join(''):`<div class="empty">No transcript stored.</div>`;
+          const summaryHtml=summary?`<div class="item ai_summary"><div class="bubble">${esc(summary.text)}<div class="meta">Call Summary · ${fmtIST(summary.ts)}</div></div></div>`:`<div class="empty" style="margin-top:8px;">Summary not available yet.</div>`;
+          return`<div class="call-card">
+            <div class="call-head">
+              <div>
+                <div class="call-title">Attempt #${globalAttemptNo}</div>
+                <div class="call-meta">
+                  <span class="pill ${pc}">${esc(pt)}</span>
+                  <span class="mono">SID: ${esc(a.call_sid||'')}</span><br>
+                  Started: ${esc(fmtIST(a.started_at))}${a.ended_at?` · Ended: ${esc(fmtIST(a.ended_at))}`:''}
+                </div>
+              </div>
+              <a class="action-btn" target="_blank" href="/console/${encodeURIComponent(a.call_sid||'')}">Open Console →</a>
+            </div>
+            <div class="chat">${msgHtml}<div style="height:8px;"></div>${summaryHtml}</div>
+          </div>`;
+        }).join('');
+        return`<div class="day"><div class="day-title">${esc(day)}</div>${callsHtml}</div>`;
+      }).join('');
+    }
+
+    async function loadAll(){
+      historyEl.innerHTML=`<div class="g-card" style="padding:20px;margin-top:16px;"><div class="empty">Loading call history…</div></div>`;
+      try{
+        const res=await fetch(`/api/contacts/${contactId}/history`);
+        const data=await res.json();
+        if(!res.ok||!data.ok){historyEl.innerHTML=`<div class="g-card" style="padding:20px;margin-top:16px;"><div class="error">Error: ${esc(data.error||'Unable to load')}</div></div>`;return;}
+        renderContact(data.contact||{});
+        renderHistory(data.attempts||[]);
+      }catch(e){historyEl.innerHTML=`<div class="g-card" style="padding:20px;margin-top:16px;"><div class="error">Network error.</div></div>`;}
+    }
+    document.addEventListener('DOMContentLoaded',loadAll);
+  </script>
+  {% include "include/footer.html" %}
+</body>
+</html>

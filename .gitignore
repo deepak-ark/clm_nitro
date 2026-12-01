@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Virtual env
+.venv/
+venv/
+
+# Env files
+.env
+
+# Logs
+*.log
+nohup.out
+
+# Node
+node_modules/
+
+# App artifacts
+static/recordings/
+static/recording/
+
+csc

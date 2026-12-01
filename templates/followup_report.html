@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Follow-Up Report — Corel AI Calling</title>
+  <style>
+    .page-wrap { max-width: 1100px; margin: 0 auto; padding: 24px 24px 60px; }
+    .top-card  { padding: 22px 24px 24px; margin-bottom: 20px; }
+    .filter-card { padding: 22px 24px 24px; }
+    .card-title { font-size: 18px; font-weight: 700; color: #1e293b; margin-bottom: 4px; }
+    .card-sub   { font-size: 12px; color: #64748b; margin-bottom: 20px; }
+
+    /* Stage grid */
+    .stage-grid { display: grid; grid-template-columns: repeat(5,1fr); gap: 12px; margin-top: 8px; }
+    @media(max-width:900px){.stage-grid{grid-template-columns:repeat(3,1fr);}}
+    @media(max-width:580px){.stage-grid{grid-template-columns:1fr 1fr;}}
+
+    .stage-card {
+      border-radius: 12px; border: 2px solid #e2e8f0;
+      padding: 16px 12px 14px; background: #ffffff;
+      cursor: pointer; transition: all .15s; text-align: center; user-select: none;
+    }
+    .stage-card:hover { border-color: #93c5fd; background: #f0f7ff; }
+    .stage-card.selected { border-color: #2563eb; background: #eff6ff; box-shadow: 0 0 0 3px rgba(37,99,235,.1); }
+    .stage-icon  { font-size: 26px; margin-bottom: 6px; }
+    .stage-label { font-size: 14px; font-weight: 700; color: #1e293b; }
+    .stage-sub   { font-size: 11px; color: #64748b; margin-top: 3px; }
+
+    /* Filters */
+    .filters { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr 1fr; gap: 14px; align-items: end; margin-bottom: 16px; }
+    @media(max-width:900px){.filters{grid-template-columns:1fr 1fr 1fr;}}
+    @media(max-width:760px){.filters{grid-template-columns:1fr 1fr;}}
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field label { font-size: 11px; font-weight: 700; color: #64748b; letter-spacing: .06em; text-transform: uppercase; }
+    .field input, .field select { padding: 9px 12px; border-radius: 10px; border: 1px solid #e2e8f0; background: #f8fafc; color: #1e293b; font-size: 13px; outline: none; transition: border-color .2s, box-shadow .2s; }
+    .field input:focus, .field select:focus { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,.1); }
+
+    /* Quick date shortcuts */
+    .quick-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; align-items: center; }
+    .quick-label { font-size: 11px; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: .06em; }
+
+    /* Buttons */
+    .btn { padding: 9px 16px; border-radius: 10px; border: 1px solid #e2e8f0; background: #ffffff; color: #475569; font-size: 13px; font-weight: 600; cursor: pointer; transition: all .15s; white-space: nowrap; }
+    .btn:hover { background: #f1f5f9; color: #1e293b; }
+    .btn.green  { background: #ecfdf5; border-color: #a7f3d0; color: #059669; }
+    .btn.green:hover  { background: #d1fae5; }
+    .btn.blue   { background: #eff6ff; border-color: #bfdbfe; color: #2563eb; }
+    .btn.blue:hover   { background: #dbeafe; }
+    .btn.orange { background: #fff7ed; border-color: #fed7aa; color: #ea580c; }
+    .btn.orange:hover { background: #ffedd5; }
+    .btn.sm { padding: 6px 12px; font-size: 12px; }
+
+    .btn-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+
+    /* Info box */
+    .info-box { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 10px; padding: 12px 14px; font-size: 13px; color: #1d4ed8; margin-bottom: 16px; display: flex; align-items: flex-start; gap: 10px; }
+    .info-box .ico { font-size: 16px; flex-shrink: 0; margin-top: 1px; }
+    .info-box.warn { background: #fff7ed; border-color: #fed7aa; color: #c2410c; }
+
+    /* Status message */
+    #statusMsg { margin-top: 14px; font-size: 13px; min-height: 20px; color: #64748b; }
+    .msg-ok    { color: #059669; }
+    .msg-error { color: #dc2626; }
+    .msg-info  { color: #2563eb; }
+  </style>
+</head>
+<body>
+  {% include "include/header.html" %}
+  <div class="page-wrap">
+
+    <!-- Stage selector card -->
+    <div class="g-card top-card">
+      <div class="card-title">📊 Follow-Up Call Report</div>
+      <div class="card-sub">Download Q&amp;A data as Excel — one sheet per stage (7 / 45 / 90 / 180 days)</div>
+
+      <div style="font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.06em;margin-bottom:10px;">
+        Select Stage &nbsp;<span style="font-weight:400;color:#94a3b8;">(click one, or leave All selected)</span>
+      </div>
+      <div class="stage-grid">
+        <div class="stage-card selected" data-stage="all" onclick="selectStage(this)">
+          <div class="stage-icon">📋</div>
+          <div class="stage-label">All Stages</div>
+          <div class="stage-sub">7 + 45 + 90 + 180</div>
+        </div>
+        <div class="stage-card" data-stage="7" onclick="selectStage(this)">
+          <div class="stage-icon">🗓️</div>
+          <div class="stage-label">7 Days</div>
+          <div class="stage-sub">License &amp; activation</div>
+        </div>
+        <div class="stage-card" data-stage="45" onclick="selectStage(this)">
+          <div class="stage-icon">📅</div>
+          <div class="stage-label">45 Days</div>
+          <div class="stage-sub">Usage &amp; webinar</div>
+        </div>
+        <div class="stage-card" data-stage="90" onclick="selectStage(this)">
+          <div class="stage-icon">🗃️</div>
+          <div class="stage-label">90 Days</div>
+          <div class="stage-sub">Long-term experience</div>
+        </div>
+        <div class="stage-card" data-stage="180" onclick="selectStage(this)">
+          <div class="stage-icon">📆</div>
+          <div class="stage-label">180 Days</div>
+          <div class="stage-sub">Decision maker</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Filters card -->
+    <div class="g-card filter-card">
+      <div style="font-size:13px;font-weight:700;color:#475569;margin-bottom:14px;">
+        Filters <span style="font-weight:400;color:#94a3b8;font-size:12px;">(optional)</span>
+      </div>
+
+      <div class="filters">
+        <div class="field"><label>Phone (contains)</label><input id="fPhone" type="text" placeholder="+91..." /></div>
+        <div class="field"><label>Start Date</label><input id="fStart" type="date" /></div>
+        <div class="field"><label>End Date</label><input id="fEnd" type="date" /></div>
+        <div class="field">
+          <label>Call Type</label>
+          <select id="fCallType">
+            <option value="">All (Fresh + Rescheduled)</option>
+            <option value="fresh">Fresh Call</option>
+            <option value="rescheduled">Rescheduled Call</option>
+          </select>
+        </div>
+        <div style="display:flex;align-items:flex-end;">
+          <button class="btn" onclick="resetFilters()" style="width:100%;justify-content:center;">↺ Reset</button>
+        </div>
+      </div>
+
+      <div class="quick-row">
+        <span class="quick-label">Quick:</span>
+        <button class="btn sm" onclick="setDateRange('today')">📅 Today</button>
+        <button class="btn sm" onclick="setDateRange('yesterday')">📅 Yesterday</button>
+        <button class="btn sm" onclick="setDateRange('week')">📅 This Week</button>
+        <button class="btn sm" onclick="setDateRange('month')">📅 This Month</button>
+        <button class="btn sm" onclick="setDateRange('all')">📋 All Data</button>
+      </div>
+
+      <div class="quick-row" style="margin-bottom:16px;">
+        <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#374151;cursor:pointer;">
+          <input type="checkbox" id="fAllStatuses" checked disabled style="width:16px;height:16px;cursor:not-allowed;" />
+          Every call status is included (Completed / No Answer / Busy / Failed / Callback)
+        </label>
+      </div>
+
+      <div class="info-box" id="infoBox">
+        <span class="ico">ℹ️</span>
+        <div id="infoBoxText">Report includes every dialed call in the date range — "Call answered" and "Completed Status"
+        columns show No/Busy/Failed/Callback calls too, not just completed ones.
+        Each row = one call. Q1–Qn columns contain AI-extracted answers (blank for calls that didn't complete the survey).
+        <strong>Call to action = Yes</strong> means an action request was detected.</div>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn green" onclick="downloadReport()">⬇ Download Excel (.xlsx)</button>
+        <button class="btn blue"  onclick="previewCount()">🔎 Preview Count</button>
+        <button class="btn orange" onclick="sendEmailNow()">📧 Send via Email</button>
+      </div>
+
+      <div id="statusMsg"></div>
+    </div>
+
+  </div>
+  <script>
+    let selectedStage = "all";
+
+    function selectStage(el) {
+      document.querySelectorAll(".stage-card").forEach(c => c.classList.remove("selected"));
+      el.classList.add("selected");
+      selectedStage = el.getAttribute("data-stage");
+    }
+
+    function getFilters() {
+      return {
+        stage:        selectedStage === "all" ? null : selectedStage,
+        phone:        document.getElementById("fPhone").value.trim() || null,
+        start_date:   document.getElementById("fStart").value.trim() || null,
+        end_date:     document.getElementById("fEnd").value.trim() || null,
+        all_statuses: true,
+        call_type:    document.getElementById("fCallType").value || null,
+      };
+    }
+
+    function updateInfoBoxForAllStatuses() {
+      const allStatuses = document.getElementById("fAllStatuses").checked;
+      const infoBox = document.getElementById("infoBox");
+      const infoText = document.getElementById("infoBoxText");
+      if (allStatuses) {
+        infoBox.classList.remove("warn");
+        infoText.innerHTML = 'Report includes every dialed call in the date range — "Call answered" and "Completed Status" ' +
+          'columns show No/Busy/Failed/Callback calls too, not just completed ones. ' +
+          'Each row = one call. Q1–Qn columns contain AI-extracted answers (blank for calls that didn\'t complete the survey). ' +
+          '<strong>Call to action = Yes</strong> means an action request was detected.';
+      } else {
+        infoBox.classList.add("warn");
+        infoText.innerHTML = 'Report includes only <strong>completed</strong> follow-up calls where the customer answered — ' +
+          'no-answer/busy/failed/callback calls are excluded. Each row = one call. Q1–Qn columns contain AI-extracted answers. ' +
+          '<strong>Call to action = Yes</strong> means an action request was detected.';
+      }
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      const cb = document.getElementById("fAllStatuses");
+      if (cb) cb.addEventListener("change", updateInfoBoxForAllStatuses);
+    });
+
+    function buildQS(params) {
+      const u = new URLSearchParams();
+      Object.entries(params).forEach(([k, v]) => { if (v !== null && v !== undefined && String(v).trim() !== "") u.set(k, v); });
+      const s = u.toString(); return s ? "?" + s : "";
+    }
+
+    function setStatus(msg, cls) {
+      const el = document.getElementById("statusMsg");
+      el.textContent = msg; el.className = cls || "";
+    }
+
+    function downloadReport() {
+      const f = getFilters();
+      setStatus("⏳ Generating report, please wait…", "msg-info");
+      window.location = "/export/followup-report" + buildQS(f);
+      setTimeout(() => setStatus("✅ Download started. Check your downloads folder.", "msg-ok"), 2000);
+    }
+
+    async function previewCount() {
+      const f = getFilters();
+      setStatus("⏳ Fetching count…", "msg-info");
+      try {
+        const res = await fetch("/api/followup-report/count" + buildQS({...f, preview:"1"}));
+        const data = await res.json();
+        if (!res.ok || !data.ok) { setStatus("Error: " + (data.error || "Unable to fetch count"), "msg-error"); return; }
+        const parts = Object.entries(data.counts || {}).map(([k, v]) => `${k}-day: ${v} record(s)`).join("  |  ");
+        setStatus("📊 " + (parts || "No records found for these filters."), "msg-ok");
+      } catch (e) { setStatus("Network error: " + e.message, "msg-error"); }
+    }
+
+    function resetFilters() {
+      document.getElementById("fPhone").value = "";
+      document.getElementById("fStart").value = "";
+      document.getElementById("fEnd").value = "";
+      document.getElementById("fCallType").value = "";
+      setStatus("", "");
+    }
+
+    function setDateRange(range) {
+      const toIST = d => { const ist = new Date(d.getTime() + 5.5*60*60*1000); return ist.toISOString().slice(0,10); };
+      const now = new Date();
+      let start, end;
+      if (range === "today")     { const s=toIST(now); start=s; end=s; }
+      else if (range === "yesterday") { const y=new Date(now); y.setDate(y.getDate()-1); const s=toIST(y); start=s; end=s; }
+      else if (range === "week") { const mon=new Date(now); mon.setDate(now.getDate()-((now.getDay()+6)%7)); start=toIST(mon); end=toIST(now); }
+      else if (range === "month"){ const first=new Date(now.getFullYear(),now.getMonth(),1); start=toIST(first); end=toIST(now); }
+      else if (range === "all")  { start=""; end=""; }
+      document.getElementById("fStart").value = start || "";
+      document.getElementById("fEnd").value   = end   || "";
+      setStatus(`📅 Date range set: ${start||"All"}${end&&end!==start?" → "+end:""}`, "msg-info");
+    }
+
+    async function sendEmailNow() {
+      const f = getFilters();
+      const qs = buildQS({ start_date: f.start_date, end_date: f.end_date });
+      setStatus("⏳ Sending email report, please wait…", "msg-info");
+      try {
+        const res = await fetch("/api/followup-report/send-email" + qs, { method: "POST" });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          if (data.skipped) { setStatus("ℹ️ Email disabled (REPORT_EMAIL_ENABLED=0 in .env)", "msg-info"); return; }
+          setStatus("❌ Error: " + (data.error || "Failed to send email"), "msg-error"); return;
+        }
+        const dateLabel = data.report_date || "previous working day";
+        const count = data.total_records ?? "?";
+        setStatus(`✅ Email sent! Report date: ${dateLabel} · ${count} record(s)`, "msg-ok");
+      } catch (e) { setStatus("❌ Network error: " + e.message, "msg-error"); }
+    }
+  </script>
+  {% include "include/footer.html" %}
+</body>
+</html>

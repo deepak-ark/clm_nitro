@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Call History — Corel AI Calling</title>
+  <style>
+    .page-wrap { max-width: 1400px; margin: 0 auto; padding: 24px 24px 60px; }
+    /* ── Filters card ── */
+    .filter-card { padding: 20px 22px; margin-bottom: 20px; }
+    .card-title { font-size: 18px; font-weight: 700; color: #1e293b; margin-bottom: 16px; }
+    .filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field label { font-size: 11px; font-weight: 700; color: #64748b; letter-spacing: .06em; text-transform: uppercase; }
+    .field input {
+      padding: 9px 12px; border-radius: 10px;
+      border: 1px solid #e2e8f0;
+      background: #f8fafc; color: #1e293b; font-size: 13px; outline: none;
+      min-width: 160px; transition: border-color .2s, box-shadow .2s;
+    }
+    .field input:focus { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,.1); }
+    .btn {
+      padding: 9px 16px; border-radius: 10px; border: 1px solid #e2e8f0;
+      background: #ffffff; color: #475569;
+      font-size: 13px; font-weight: 600; cursor: pointer; transition: all .15s; white-space: nowrap;
+    }
+    .btn:hover { background: #f1f5f9; color: #1e293b; }
+    .btn.primary { background: #eff6ff; border-color: #bfdbfe; color: #2563eb; }
+    .btn.primary:hover { background: #dbeafe; }
+    .btn:disabled { opacity: .4; cursor: not-allowed; }
+    /* ── Table card ── */
+    .table-card { padding: 20px 22px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    thead tr { background: #f8fafc; }
+    th { padding: 10px 12px; text-align: left; font-size: 10px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: #64748b; border-bottom: 1px solid #e2e8f0; white-space: nowrap; }
+    td { padding: 10px 12px; border-bottom: 1px solid #f1f5f9; color: #475569; vertical-align: middle; }
+    tbody tr:hover { background: #f8fafc; }
+    tbody tr:last-child td { border-bottom: none; }
+    .sid { font-family: 'Courier New', monospace; font-size: 11px; color: #94a3b8; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+    .pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: capitalize; }
+    .p-completed { background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; }
+    .p-answered  { background: #eff6ff; color: #2563eb; border: 1px solid #bfdbfe; }
+    .p-initiated { background: #fffbeb; color: #d97706; border: 1px solid #fde68a; }
+    .p-failed    { background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; }
+    .p-noanswer  { background: #f9fafb; color: #6b7280; border: 1px solid #e5e7eb; }
+    .p-default   { background: #f8fafc; color: #64748b; border: 1px solid #e2e8f0; }
+    .conv-yes { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; font-size: 11px; font-weight: 700; }
+    .conv-no  { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; font-size: 11px; font-weight: 700; }
+    .action-btn { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 999px; background: #eff6ff; border: 1px solid #bfdbfe; color: #2563eb; font-size: 11px; font-weight: 600; text-decoration: none; white-space: nowrap; transition: all .12s; margin-left: 4px; }
+    .action-btn:hover { background: #dbeafe; color: #1d4ed8; }
+    .empty-state { padding: 32px 0; text-align: center; font-size: 13px; color: #94a3b8; }
+    .pagination { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; gap: 10px; flex-wrap: wrap; }
+    .page-info { font-size: 11px; color: #94a3b8; }
+    .page-btns { display: flex; gap: 6px; }
+    .page-btn { padding: 5px 12px; border-radius: 999px; border: 1px solid #e2e8f0; background: #ffffff; color: #64748b; font-size: 11px; font-weight: 600; cursor: pointer; transition: all .12s; }
+    .page-btn:hover:not(:disabled) { background: #f1f5f9; color: #1e293b; }
+    .page-btn:disabled { opacity: .3; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  {% include "include/header.html" %}
+  <div class="page-wrap">
+
+    <div class="g-card filter-card">
+      <div class="card-title">🕘 Call History</div>
+      <div class="filters">
+        <div class="field">
+          <label>Phone (contains)</label>
+          <input id="phoneFilter" type="text" placeholder="+91 / part of number" />
+        </div>
+        <div class="field">
+          <label>Start Date</label>
+          <input id="startDate" type="date" />
+        </div>
+        <div class="field">
+          <label>End Date</label>
+          <input id="endDate" type="date" />
+        </div>
+        <button id="applyBtn" class="btn primary">🔎 Apply</button>
+        <button id="clearBtn" class="btn">↺ Clear</button>
+      </div>
+    </div>
+
+    <div class="g-card table-card">
+      <div id="historyTable"><div class="empty-state">Loading…</div></div>
+      <div class="pagination">
+        <div class="page-info" id="pageInfo"></div>
+        <div class="page-btns">
+          <button class="page-btn" id="prevBtn">← Prev</button>
+          <button class="page-btn" id="nextBtn">Next →</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+  <script>
+    let currentPage = 1, totalPages = 1;
+    const phoneInput = document.getElementById('phoneFilter');
+    const startDateInput = document.getElementById('startDate');
+    const endDateInput = document.getElementById('endDate');
+    const historyTable = document.getElementById('historyTable');
+    const pageInfo = document.getElementById('pageInfo');
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+
+    function statusPill(s) {
+      const v = (s || '').toLowerCase().replace(/_/g,'-');
+      const m = { completed:'p-completed', answered:'p-answered', initiated:'p-initiated', queued:'p-initiated', ringing:'p-initiated', failed:'p-failed', 'no-answer':'p-noanswer', busy:'p-failed', canceled:'p-noanswer' };
+      return `<span class="pill ${m[v]||'p-default'}">${s||''}</span>`;
+    }
+
+    async function loadHistory() {
+      const params = new URLSearchParams();
+      params.set('page', currentPage);
+      const ph = (phoneInput.value||'').trim(); if(ph) params.set('phone',ph);
+      const sd = (startDateInput.value||'').trim(); if(sd) params.set('start_date',sd);
+      const ed = (endDateInput.value||'').trim(); if(ed) params.set('end_date',ed);
+      historyTable.innerHTML = '<div class="empty-state">Loading…</div>';
+      try {
+        const res = await fetch('/api/history?' + params.toString());
+        const data = await res.json();
+        const rows = data.rows || [];
+        currentPage = data.page || 1;
+        totalPages = data.total_pages || 1;
+        renderTable(rows);
+        pageInfo.textContent = `Page ${currentPage} of ${totalPages} · ${data.total||0} call(s)`;
+        prevBtn.disabled = (currentPage <= 1);
+        nextBtn.disabled = (currentPage >= totalPages);
+      } catch(e) {
+        historyTable.innerHTML = '<div class="empty-state">Error loading history.</div>';
+      }
+    }
+
+    function renderTable(rows) {
+      if (!rows || rows.length === 0) { historyTable.innerHTML = '<div class="empty-state">No calls found.</div>'; return; }
+      historyTable.innerHTML = `<table>
+        <thead><tr><th>Phone</th><th>Call SID</th><th>Status</th><th>Conversation</th><th>Started</th><th>Ended</th><th style="text-align:right">Actions</th></tr></thead>
+        <tbody>${rows.map(r=>`<tr>
+          <td style="color:#1e293b;font-weight:500;">${r.phone||'—'}</td>
+          <td><span class="sid" title="${r.sid}">${r.sid}</span></td>
+          <td>${statusPill(r.status)}</td>
+          <td>${r.has_conversation?'<span class="conv-yes">✓ Yes</span>':'<span class="conv-no">✗ No</span>'}</td>
+          <td style="color:#64748b;font-size:12px;">${r.started_at?new Date(r.started_at).toLocaleString():'—'}</td>
+          <td style="color:#64748b;font-size:12px;">${r.ended_at?new Date(r.ended_at).toLocaleString():'—'}</td>
+          <td style="text-align:right">
+            <a class="action-btn" target="_blank" href="/console/${r.sid}">Console</a>
+            <a class="action-btn" href="/export/conversation/${r.sid}">Export CSV</a>
+          </td>
+        </tr>`).join('')}</tbody>
+      </table>`;
+    }
+
+    document.getElementById('applyBtn').addEventListener('click', () => { currentPage=1; loadHistory(); });
+    document.getElementById('clearBtn').addEventListener('click', () => { phoneInput.value=''; startDateInput.value=''; endDateInput.value=''; currentPage=1; loadHistory(); });
+    prevBtn.addEventListener('click', () => { if(currentPage>1){currentPage--;loadHistory();} });
+    nextBtn.addEventListener('click', () => { if(currentPage<totalPages){currentPage++;loadHistory();} });
+    document.addEventListener('DOMContentLoaded', loadHistory);
+  </script>
+  {% include "include/footer.html" %}
+</body>
+</html>

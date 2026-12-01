@@ -1,0 +1,28 @@
+<!-- templates/include/footer.html -->
+<!-- Closes the .main-content div opened by header.html -->
+</div><!-- /.main-content -->
+
+<style>
+  .site-footer {
+    position: fixed; bottom: 0; left: 220px; right: 0;
+    height: 36px;
+    background: rgba(255,255,255,.92);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-top: 1px solid #e2e8f0;
+    display: flex; align-items: center; justify-content: center;
+    z-index: 98;
+  }
+  .site-footer__inner {
+    font-size: 11px;
+    color: #94a3b8;
+    letter-spacing: .02em;
+  }
+  @media (max-width: 768px) {
+    .site-footer { left: 0; }
+  }
+</style>
+
+<footer class="site-footer">
+  <div class="site-footer__inner">© Corel AI Calling System · All Rights Reserved</div>
+</footer>

@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Console — {{ call_sid }}</title>
+  <style>
+    .page-wrap { max-width: 1100px; margin: 0 auto; padding: 24px 24px 60px; }
+    .console-card { padding: 22px 22px 20px; }
+    .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+    .card-title { font-size: 18px; font-weight: 700; color: #1e293b; }
+    .card-sub { font-size: 12px; color: #64748b; margin-top: 3px; }
+    .sid-badge { font-family: 'Courier New', monospace; font-size: 11px; color: #64748b; background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 8px; padding: 5px 10px; white-space: nowrap; }
+    /* Legend */
+    .legend { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .leg-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+    .leg-ai      { background: #eff6ff; color: #2563eb; border: 1px solid #bfdbfe; }
+    .leg-human   { background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; }
+    .leg-summary { background: #fffbeb; color: #d97706; border: 1px solid #fde68a; }
+    /* Recording row */
+    .rec-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; padding: 12px 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; }
+    .rec-label { font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: .06em; }
+    .rec-status { font-size: 12px; color: #64748b; }
+    .rec-btn { padding: 7px 14px; border-radius: 10px; border: 1px solid #e2e8f0; background: #ffffff; color: #475569; font-size: 12px; font-weight: 600; cursor: pointer; transition: all .15s; text-decoration: none; display: inline-block; }
+    .rec-btn:hover { background: #f1f5f9; color: #1e293b; }
+    .rec-btn:disabled { opacity: .4; cursor: not-allowed; }
+    select { padding: 7px 10px; border-radius: 10px; border: 1px solid #e2e8f0; background: #ffffff; color: #1e293b; font-size: 12px; outline: none; }
+    audio { width: 100%; margin-top: 10px; border-radius: 8px; }
+
+    /* ── Custom Audio Player ── */
+    .audio-player {
+      display: none;
+      margin-bottom: 18px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      padding: 16px 18px;
+    }
+    .audio-player.visible { display: block; }
+
+    .ap-top { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; flex-wrap: wrap; }
+
+    /* Play/Pause button */
+    .ap-play {
+      width: 42px; height: 42px; border-radius: 50%; flex-shrink: 0;
+      background: linear-gradient(135deg, #2563eb, #4f46e5);
+      border: none; cursor: pointer; color: #fff; font-size: 16px;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 4px 14px rgba(37,99,235,.3);
+      transition: transform .12s, box-shadow .12s, filter .12s;
+    }
+    .ap-play:hover { transform: scale(1.08); box-shadow: 0 6px 18px rgba(37,99,235,.4); filter: brightness(1.08); }
+    .ap-play:active { transform: scale(.96); }
+    .ap-play:disabled { opacity: .4; cursor: not-allowed; transform: none; box-shadow: none; }
+
+    /* Time + title */
+    .ap-info { flex: 1; min-width: 0; }
+    .ap-title { font-size: 13px; font-weight: 600; color: #1e293b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ap-time  { font-size: 11px; color: #64748b; margin-top: 3px; font-variant-numeric: tabular-nums; }
+
+    /* Download + select */
+    .ap-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .ap-dl { padding: 6px 12px; border-radius: 8px; border: 1px solid #e2e8f0; background: #ffffff; color: #475569; font-size: 11px; font-weight: 600; text-decoration: none; transition: all .15s; white-space: nowrap; }
+    .ap-dl:hover { background: #f1f5f9; color: #1e293b; }
+    .ap-select { padding: 6px 10px; border-radius: 8px; border: 1px solid #e2e8f0; background: #ffffff; color: #1e293b; font-size: 11px; outline: none; }
+    .ap-select option { background: #fff; }
+
+    /* Progress bar */
+    .ap-progress-wrap {
+      position: relative; height: 6px; border-radius: 999px;
+      background: #e2e8f0; cursor: pointer; overflow: hidden;
+    }
+    .ap-progress-fill {
+      height: 100%; border-radius: 999px; width: 0%;
+      background: linear-gradient(90deg, #2563eb, #4f46e5);
+      transition: width .1s linear;
+      pointer-events: none;
+    }
+    .ap-progress-wrap:hover .ap-progress-fill { background: linear-gradient(90deg, #3b82f6, #6366f1); }
+
+    /* Volume row */
+    .ap-vol-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+    .ap-vol-icon { font-size: 14px; color: #64748b; cursor: pointer; flex-shrink: 0; user-select: none; }
+    .ap-vol-icon:hover { color: #1e293b; }
+    .ap-vol-slider {
+      flex: 1; -webkit-appearance: none; appearance: none;
+      height: 4px; border-radius: 999px; outline: none; cursor: pointer;
+      background: linear-gradient(to right, #2563eb 0%, #2563eb 100%);
+    }
+    .ap-vol-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #2563eb; box-shadow: 0 2px 6px rgba(0,0,0,.15); cursor: pointer; }
+    .ap-vol-slider::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: #2563eb; border: none; box-shadow: 0 2px 6px rgba(0,0,0,.15); cursor: pointer; }
+    /* Chat */
+    .chat { border-radius: 14px; padding: 16px; background: #f8fafc; border: 1px solid #e2e8f0; max-height: 65vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(0,0,0,.08) transparent; }
+    .chat::-webkit-scrollbar { width: 4px; }
+    .chat::-webkit-scrollbar-thumb { background: rgba(0,0,0,.08); border-radius: 4px; }
+    .item { display: flex; margin: 10px 0; }
+    .bubble { max-width: 74%; padding: 12px 14px; border-radius: 14px; line-height: 1.45; white-space: pre-wrap; word-wrap: break-word; font-size: 13px; }
+    .meta { font-size: 10px; color: #94a3b8; margin-top: 6px; }
+    .ai .bubble      { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; }
+    .human .bubble   { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; margin-left: auto; }
+    .human .meta     { text-align: right; }
+    .ai_summary .bubble { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; }
+    .empty-state { padding: 32px 0; text-align: center; font-size: 13px; color: #94a3b8; }
+    @media (max-width: 900px) { .bubble { max-width: 100%; } }
+  </style>
+</head>
+<body>
+  {% include "include/header.html" %}
+  <div class="page-wrap">
+    <div class="g-card console-card">
+      <div class="card-head">
+        <div>
+          <div class="card-title">📟 Call Console</div>
+          <div class="card-sub">Live transcript · auto-refreshes every second</div>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+          <span class="sid-badge">SID: {{ call_sid }}</span>
+        </div>
+      </div>
+
+      <div class="legend">
+        <span class="leg-pill leg-ai">🤖 AI Message</span>
+        <span class="leg-pill leg-human">👤 Human Message</span>
+        <span class="leg-pill leg-summary">📋 Call Summary</span>
+      </div>
+
+      <div class="rec-row">
+        <span class="rec-label">🎙 Recording</span>
+        <span id="recStatus" class="rec-status">Checking…</span>
+      </div>
+
+      <!-- Custom Audio Player -->
+      <div class="audio-player" id="audioPlayer">
+        <div class="ap-top">
+          <button class="ap-play" id="apPlayBtn" disabled title="Play / Pause">
+            <span id="apPlayIcon">▶</span>
+          </button>
+          <div class="ap-info">
+            <div class="ap-title" id="apTitle">Recording</div>
+            <div class="ap-time"><span id="apCurrent">0:00</span> / <span id="apDuration">0:00</span></div>
+          </div>
+          <div class="ap-actions">
+            <select id="apSelect" class="ap-select" style="display:none;"></select>
+            <a id="apDownload" class="ap-dl" style="display:none;" download>⬇ Download</a>
+          </div>
+        </div>
+        <div class="ap-progress-wrap" id="apProgressWrap">
+          <div class="ap-progress-fill" id="apProgressFill"></div>
+        </div>
+        <div class="ap-vol-row">
+          <span class="ap-vol-icon" id="apVolIcon" title="Mute/Unmute">🔊</span>
+          <input type="range" class="ap-vol-slider" id="apVolSlider" min="0" max="1" step="0.02" value="1" />
+        </div>
+      </div>
+
+      <!-- Hidden native audio element (used for actual playback) -->
+      <audio id="nativeAudio" preload="metadata" style="display:none;"></audio>
+
+      <div id="chat" class="chat"><div class="empty-state">Loading transcript…</div></div>
+    </div>
+  </div>
+
+  <script>
+    const callSid = "{{ call_sid }}";
+    const chat = document.getElementById('chat');
+    const recStatus  = document.getElementById('recStatus');
+    const nativeAudio = document.getElementById('nativeAudio');
+    const audioPlayerEl = document.getElementById('audioPlayer');
+
+    const apPlayBtn   = document.getElementById('apPlayBtn');
+    const apPlayIcon  = document.getElementById('apPlayIcon');
+    const apTitle     = document.getElementById('apTitle');
+    const apCurrent   = document.getElementById('apCurrent');
+    const apDuration  = document.getElementById('apDuration');
+    const apSelect    = document.getElementById('apSelect');
+    const apDownload  = document.getElementById('apDownload');
+    const apProgressWrap = document.getElementById('apProgressWrap');
+    const apProgressFill = document.getElementById('apProgressFill');
+    const apVolSlider = document.getElementById('apVolSlider');
+    const apVolIcon   = document.getElementById('apVolIcon');
+
+    let recordingUrls = [], recordingReady = false;
+
+    function esc(s) { return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+    function roleLabel(r) { if(r==='human') return 'Human Message'; if(r==='ai_summary') return 'Call Summary'; return 'AI Message'; }
+
+    function fmtTime(sec) {
+      if (!isFinite(sec) || isNaN(sec)) return '0:00';
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${m}:${s.toString().padStart(2,'0')}`;
+    }
+
+    function updateVolSlider() {
+      const pct = apVolSlider.value * 100;
+      apVolSlider.style.background = `linear-gradient(to right, #2563eb ${pct}%, #e2e8f0 ${pct}%)`;
+    }
+    updateVolSlider();
+
+    nativeAudio.addEventListener('timeupdate', () => {
+      const pct = nativeAudio.duration ? (nativeAudio.currentTime / nativeAudio.duration) * 100 : 0;
+      apProgressFill.style.width = pct + '%';
+      apCurrent.textContent = fmtTime(nativeAudio.currentTime);
+    });
+    nativeAudio.addEventListener('loadedmetadata', () => { apDuration.textContent = fmtTime(nativeAudio.duration); });
+    nativeAudio.addEventListener('play',  () => { apPlayIcon.textContent = '⏸'; });
+    nativeAudio.addEventListener('pause', () => { apPlayIcon.textContent = '▶'; });
+    nativeAudio.addEventListener('ended', () => { apPlayIcon.textContent = '▶'; apProgressFill.style.width = '0%'; apCurrent.textContent = '0:00'; });
+
+    apPlayBtn.addEventListener('click', async () => {
+      if (!recordingReady) { await fetchRecordings(); }
+      if (!recordingUrls.length) return;
+      if (nativeAudio.paused) { try { await nativeAudio.play(); } catch(e) {} }
+      else { nativeAudio.pause(); }
+    });
+
+    apProgressWrap.addEventListener('click', e => {
+      if (!nativeAudio.duration) return;
+      const rect = apProgressWrap.getBoundingClientRect();
+      const pct  = (e.clientX - rect.left) / rect.width;
+      nativeAudio.currentTime = pct * nativeAudio.duration;
+    });
+
+    apVolSlider.addEventListener('input', () => {
+      nativeAudio.volume = parseFloat(apVolSlider.value);
+      nativeAudio.muted  = (nativeAudio.volume === 0);
+      apVolIcon.textContent = nativeAudio.muted ? '🔇' : (nativeAudio.volume < 0.5 ? '🔉' : '🔊');
+      updateVolSlider();
+    });
+    apVolIcon.addEventListener('click', () => {
+      nativeAudio.muted = !nativeAudio.muted;
+      apVolIcon.textContent = nativeAudio.muted ? '🔇' : (nativeAudio.volume < 0.5 ? '🔉' : '🔊');
+      apVolSlider.value = nativeAudio.muted ? 0 : nativeAudio.volume;
+      updateVolSlider();
+    });
+
+    apSelect.addEventListener('change', () => loadTrack(apSelect.value));
+
+    function loadTrack(url) {
+      if (!url) return;
+      nativeAudio.pause(); nativeAudio.src = url; nativeAudio.load();
+      apProgressFill.style.width = '0%'; apCurrent.textContent = '0:00'; apDuration.textContent = '0:00';
+      apDownload.href = url; apDownload.style.display = '';
+      try { apTitle.textContent = decodeURIComponent(url.split('/').pop().split('?')[0]) || 'Recording'; } catch(e) { apTitle.textContent = 'Recording'; }
+    }
+
+    function setRecordingUI(urls) {
+      recordingUrls = Array.isArray(urls) ? urls : [];
+      if (!recordingUrls.length) {
+        recStatus.textContent = 'Not available yet — will appear after call ends.';
+        apPlayBtn.disabled = true; audioPlayerEl.classList.remove('visible');
+        nativeAudio.removeAttribute('src'); nativeAudio.load(); recordingReady = false; return;
+      }
+      recordingReady = true;
+      recStatus.textContent = `${recordingUrls.length} recording file(s) ready`;
+      apSelect.innerHTML = '';
+      if (recordingUrls.length > 1) {
+        recordingUrls.forEach((u, i) => { const o = document.createElement('option'); o.value = u; o.textContent = `Recording ${i + 1}`; apSelect.appendChild(o); });
+        apSelect.selectedIndex = 0; apSelect.style.display = '';
+      } else { apSelect.style.display = 'none'; }
+      apPlayBtn.disabled = false; audioPlayerEl.classList.add('visible'); loadTrack(recordingUrls[0]);
+    }
+
+    async function fetchRecordings() {
+      try {
+        const res = await fetch(`/api/recordings/${callSid}`);
+        if (!res.ok) { recStatus.textContent = `Error: HTTP ${res.status}`; return []; }
+        const data = await res.json();
+        const urls = (data?.recording_local_urls?.length) ? data.recording_local_urls : ((data?.urls?.length) ? data.urls : (data?.recording_s3_urls || []));
+        setRecordingUI(urls); return urls;
+      } catch(e) { recStatus.textContent = 'Recording API error.'; return []; }
+    }
+
+    async function refresh() {
+      try {
+        const res = await fetch(`/conversation/${callSid}`);
+        const data = await res.json();
+        const nearBottom = (chat.scrollHeight - chat.scrollTop - chat.clientHeight) < 80;
+        chat.innerHTML = (data||[]).map(msg=>`
+          <div class="item ${esc(msg.role)}">
+            <div class="bubble">${esc(msg.text)}<div class="meta">${roleLabel(msg.role)} · ${new Date(msg.ts).toLocaleTimeString()}</div></div>
+          </div>`).join('') || '<div class="empty-state">No messages yet.</div>';
+        if (nearBottom) chat.scrollTop = chat.scrollHeight;
+      } catch(e) {}
+    }
+
+    setInterval(refresh, 1000); refresh();
+    let recPoll = setInterval(async () => { const u = await fetchRecordings(); if(u&&u.length>0) clearInterval(recPoll); }, 2500);
+    fetchRecordings();
+  </script>
+  {% include "include/footer.html" %}
+</body>
+</html>

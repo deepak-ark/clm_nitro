@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Day Wise Calls — Corel AI Calling</title>
+  <style>
+    .page-wrap { max-width: 1400px; margin: 0 auto; padding: 24px 24px 60px; }
+
+    .filter-card { padding: 20px 22px; margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; }
+    .card-title { font-size: 18px; font-weight: 700; color: #1e293b; }
+    .filters { display: flex; align-items: center; gap: 10px; }
+    .filters label { font-size: 11px; font-weight: 700; color: #64748b; letter-spacing: .06em; text-transform: uppercase; }
+    .filters select {
+      padding: 8px 12px; border-radius: 10px; border: 1px solid #e2e8f0;
+      background: #f8fafc; color: #1e293b; font-size: 13px; outline: none;
+    }
+    .btn {
+      padding: 9px 16px; border-radius: 10px; border: 1px solid #e2e8f0;
+      background: #ffffff; color: #475569;
+      font-size: 13px; font-weight: 600; cursor: pointer; transition: all .15s; white-space: nowrap;
+    }
+    .btn:hover { background: #f1f5f9; color: #1e293b; }
+
+    /* ── Table card ── */
+    .table-card { padding: 20px 22px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    thead tr { background: #f8fafc; }
+    th { padding: 10px 12px; text-align: left; font-size: 10px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: #64748b; border-bottom: 1px solid #e2e8f0; white-space: nowrap; }
+    th.num, td.num { text-align: center; }
+    td { padding: 12px; border-bottom: 1px solid #f1f5f9; color: #475569; vertical-align: middle; }
+    tbody tr:hover { background: #f8fafc; }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr.is-today { background: #f8faff; }
+
+    .date-cell { display: flex; align-items: center; gap: 8px; }
+    .date-main { font-weight: 700; color: #1e293b; }
+    .date-weekday { font-size: 11px; color: #94a3b8; }
+    .today-badge {
+      font-size: 9px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+      background: #eff6ff; color: #2563eb; border: 1px solid #bfdbfe;
+      padding: 2px 8px; border-radius: 999px;
+    }
+
+    .stat-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 5px 12px; border-radius: 999px; font-weight: 700; font-size: 13px;
+    }
+    .stat-pill.blue   { background: #eff6ff; color: #2563eb; }
+    .stat-pill.green  { background: #ecfdf5; color: #059669; }
+    .stat-pill.purple { background: #f5f3ff; color: #7c3aed; }
+    .stat-pill.red    { background: #fef2f2; color: #dc2626; }
+
+    .empty-state { padding: 40px 0; text-align: center; font-size: 13px; color: #94a3b8; }
+  </style>
+</head>
+<body>
+  {% include "include/header.html" %}
+  <div class="page-wrap">
+
+    <div class="g-card filter-card">
+      <div class="card-title">📅 Day Wise Calls</div>
+      <div class="filters">
+        <label for="daysSelect">Show</label>
+        <select id="daysSelect">
+          <option value="7">Last 7 days</option>
+          <option value="10" selected>Last 10 days</option>
+          <option value="14">Last 14 days</option>
+          <option value="30">Last 30 days</option>
+        </select>
+        <button id="refreshBtn" class="btn">↻ Refresh</button>
+      </div>
+    </div>
+
+    <div class="g-card table-card">
+      <table>
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th class="num">📞 Total Calls</th>
+            <th class="num">🟢 Ongoing</th>
+            <th class="num">✅ Completed</th>
+            <th class="num">❌ No Answer / Failed</th>
+          </tr>
+        </thead>
+        <tbody id="dayTableBody">
+          <tr><td colspan="5"><div class="empty-state">Loading…</div></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+  </div>
+
+  <script>
+    const dayTableBody = document.getElementById('dayTableBody');
+    const daysSelect    = document.getElementById('daysSelect');
+    const refreshBtn    = document.getElementById('refreshBtn');
+
+    function escapeHtml(s) {
+      return (s ?? '').toString()
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function dayRowHtml(row) {
+      const todayBadge = row.is_today ? '<span class="today-badge">Today</span>' : '';
+      return `
+        <tr class="${row.is_today ? 'is-today' : ''}">
+          <td>
+            <div class="date-cell">
+              <div>
+                <div class="date-main">${escapeHtml(row.label)}</div>
+                <div class="date-weekday">${escapeHtml(row.weekday)}</div>
+              </div>
+              ${todayBadge}
+            </div>
+          </td>
+          <td class="num"><span class="stat-pill blue">${row.total}</span></td>
+          <td class="num"><span class="stat-pill green">${row.ongoing}</span></td>
+          <td class="num"><span class="stat-pill purple">${row.completed}</span></td>
+          <td class="num"><span class="stat-pill red">${row.failed}</span></td>
+        </tr>`;
+    }
+
+    async function loadDayWiseStats() {
+      dayTableBody.innerHTML = '<tr><td colspan="5"><div class="empty-state">Loading…</div></td></tr>';
+      try {
+        const days = daysSelect.value || 10;
+        const res  = await fetch('/api/dashboard/day-wise-stats?days=' + encodeURIComponent(days));
+        const data = await res.json();
+        const rows = data.rows || [];
+
+        if (!rows.length) {
+          dayTableBody.innerHTML = '<tr><td colspan="5"><div class="empty-state">No data available.</div></td></tr>';
+          return;
+        }
+
+        dayTableBody.innerHTML = rows.map(dayRowHtml).join('');
+      } catch (e) {
+        dayTableBody.innerHTML = '<tr><td colspan="5"><div class="empty-state">Failed to load day-wise stats.</div></td></tr>';
+      }
+    }
+
+    refreshBtn.addEventListener('click', loadDayWiseStats);
+    daysSelect.addEventListener('change', loadDayWiseStats);
+
+    loadDayWiseStats();
+    setInterval(loadDayWiseStats, 30000);
+  </script>
+
+  {% include "include/footer.html" %}
+</body>
+</html>

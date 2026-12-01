@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Demo Leads — Corel AI Calling</title>
+  <style>
+    .page-wrap { max-width: 1400px; margin: 0 auto; padding: 24px 24px 60px; }
+    .filter-card { padding: 20px 22px; margin-bottom: 20px; }
+    .card-title { font-size: 18px; font-weight: 700; color: #1e293b; margin-bottom: 16px; }
+    .filters { display: grid; grid-template-columns: 1.2fr 1.4fr 0.9fr 0.7fr 0.9fr 0.9fr auto; gap: 12px; align-items: end; }
+    @media(max-width:1100px){.filters{grid-template-columns:1fr 1fr 1fr 1fr;}}
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field label { font-size: 11px; font-weight: 700; color: #64748b; letter-spacing: .06em; text-transform: uppercase; }
+    .field input, .field select { padding: 9px 12px; border-radius: 10px; border: 1px solid #e2e8f0; background: #f8fafc; color: #1e293b; font-size: 13px; outline: none; transition: border-color .2s, box-shadow .2s; }
+    .field input:focus, .field select:focus { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,.1); }
+    .field select option { background: #fff; color: #1e293b; }
+    .btn-group { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+    .btn { padding: 9px 14px; border-radius: 10px; border: 1px solid #e2e8f0; background: #ffffff; color: #475569; font-size: 13px; font-weight: 600; cursor: pointer; transition: all .15s; white-space: nowrap; }
+    .btn:hover { background: #f1f5f9; color: #1e293b; }
+    .btn.primary { background: #eff6ff; border-color: #bfdbfe; color: #2563eb; }
+    .btn.primary:hover { background: #dbeafe; }
+    .btn:disabled { opacity: .4; cursor: not-allowed; }
+    .table-card { padding: 20px 22px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    thead tr { background: #f8fafc; }
+    th { padding: 10px 12px; text-align: left; font-size: 10px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: #64748b; border-bottom: 1px solid #e2e8f0; white-space: nowrap; }
+    td { padding: 10px 12px; border-bottom: 1px solid #f1f5f9; color: #475569; vertical-align: top; font-size: 13px; }
+    tbody tr:hover { background: #f8fafc; }
+    tbody tr:last-child td { border-bottom: none; }
+    .mono { font-family: 'Courier New', monospace; font-size: 12px; }
+    .muted { color: #94a3b8; font-size: 12px; }
+    .pill { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; border: 1px solid transparent; }
+    .p-high { background: #ecfdf5; color: #059669; border-color: #a7f3d0; }
+    .p-med  { background: #fffbeb; color: #d97706; border-color: #fde68a; }
+    .p-low  { background: #fef2f2; color: #dc2626; border-color: #fecaca; }
+    details summary { cursor: pointer; font-weight: 700; color: #2563eb; font-size: 12px; }
+    pre { margin: 8px 0 0; white-space: pre-wrap; word-break: break-word; font-size: 11px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; color: #475569; }
+    .action-btn { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 999px; background: #eff6ff; border: 1px solid #bfdbfe; color: #2563eb; font-size: 11px; font-weight: 600; text-decoration: none; white-space: nowrap; transition: all .12s; margin: 2px; }
+    .action-btn:hover { background: #dbeafe; color: #1d4ed8; }
+    .empty { text-align: center; color: #94a3b8; padding: 32px 8px; font-size: 13px; }
+    .error { color: #dc2626; padding: 18px 8px; font-size: 13px; }
+    .pager { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+    .page-info { font-size: 11px; color: #94a3b8; }
+    .page-btns { display: flex; gap: 6px; }
+    .page-btn { padding: 5px 12px; border-radius: 999px; border: 1px solid #e2e8f0; background: #ffffff; color: #64748b; font-size: 11px; font-weight: 600; cursor: pointer; transition: all .12s; }
+    .page-btn:hover:not(:disabled) { background: #f1f5f9; color: #1e293b; }
+    .page-btn:disabled { opacity: .3; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  {% include "include/header.html" %}
+  <div class="page-wrap">
+
+    <div class="g-card filter-card">
+      <div class="card-title">📌 Demo Leads</div>
+      <div class="filters">
+        <div class="field"><label>Phone</label><input id="fPhone" placeholder="+91..." /></div>
+        <div class="field"><label>Keyword</label><input id="fQ" placeholder="demo, pricing, company..." /></div>
+        <div class="field"><label>Interest Level</label>
+          <select id="fLevel"><option value="">All</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select>
+        </div>
+        <div class="field"><label>Min Score</label><input id="fMinScore" type="number" min="0" max="100" placeholder="0-100" /></div>
+        <div class="field"><label>Start Date</label><input id="fStart" type="date" /></div>
+        <div class="field"><label>End Date</label><input id="fEnd" type="date" /></div>
+        <div class="btn-group">
+          <button class="btn primary" onclick="load(1)">🔎 Search</button>
+          <button class="btn" onclick="resetFilters()">↺ Reset</button>
+          <button class="btn primary" onclick="exportCsv()">⬇ Export CSV</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="g-card table-card">
+      <table>
+        <thead><tr>
+          <th>Created (IST)</th><th>Phone</th><th>Reference / Company</th>
+          <th>Interest</th><th>Outcome</th><th>Reason / Next Step</th><th>Summary</th><th>Actions</th>
+        </tr></thead>
+        <tbody id="tbody"><tr><td colspan="8" class="empty">Loading…</td></tr></tbody>
+      </table>
+      <div class="pager">
+        <div class="page-info" id="pageNote"></div>
+        <div class="page-btns">
+          <button class="page-btn" id="prevBtn" onclick="goPrev()">← Prev</button>
+          <button class="page-btn" id="nextBtn" onclick="goNext()">Next →</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+  <script>
+    let state = { page:1, total_pages:1 };
+    function esc(s){return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+    function fmtIST(iso){if(!iso)return'';return new Date(iso).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'});}
+    function pill(level){const v=(level||'').toLowerCase();if(v==='high')return['p-high','High'];if(v==='low')return['p-low','Low'];return['p-med',v?v[0].toUpperCase()+v.slice(1):'Medium'];}
+    function getFilters(){return{phone:document.getElementById('fPhone').value.trim(),q:document.getElementById('fQ').value.trim(),level:document.getElementById('fLevel').value.trim(),min_score:document.getElementById('fMinScore').value.trim(),start_date:document.getElementById('fStart').value.trim(),end_date:document.getElementById('fEnd').value.trim()};}
+    function qs(p){const u=new URLSearchParams();Object.entries(p).forEach(([k,v])=>{if(v!==null&&v!==undefined&&String(v).trim()!=='')u.set(k,v);});return'?'+u.toString();}
+    async function load(page){
+      state.page=page||1;
+      const tb=document.getElementById('tbody');
+      tb.innerHTML=`<tr><td colspan="8" class="empty">Loading…</td></tr>`;
+      const f=getFilters();
+      try{
+        const res=await fetch(`/api/leads${qs({...f,page:state.page})}`);
+        const data=await res.json();
+        if(!res.ok||!data.ok){tb.innerHTML=`<tr><td colspan="8" class="error">Error: ${esc(data.error||'Unable to load')}</td></tr>`;return;}
+        state.total_pages=data.total_pages||1;
+        const rows=data.rows||[];
+        if(!rows.length){tb.innerHTML=`<tr><td colspan="8" class="empty">No leads found.</td></tr>`;}
+        else{tb.innerHTML=rows.map(r=>{
+          const [pc,pt]=pill(r.interest_level);
+          const summary=r.summary_text||'';
+          const summaryHtml=summary?`<details><summary>View</summary><pre>${esc(summary)}</pre></details>`:`<span class="muted">—</span>`;
+          return`<tr>
+            <td style="font-size:12px;color:#64748b;">${esc(fmtIST(r.created_at))}</td>
+            <td class="mono">${esc(r.phone||'')}</td>
+            <td><div style="color:#1e293b;font-weight:500;">${esc(r.reference||'')}</div><div class="muted">${esc(r.company_name||'')}</div></td>
+            <td><span class="pill ${pc}">${esc(pt)}</span><div class="muted" style="margin-top:3px;">Score: ${esc(r.interest_score??'')}</div></td>
+            <td><div style="color:#1e293b;font-weight:500;">${esc(r.outcome||r.call_status||'')}</div><div class="muted">${r.call_started_at?fmtIST(r.call_started_at):''}</div></td>
+            <td><div><b style="color:#475569;">Reason:</b> ${esc(r.reason||'')}</div><div style="margin-top:4px;"><b style="color:#475569;">Next:</b> ${esc(r.next_step||'')}</div></td>
+            <td>${summaryHtml}</td>
+            <td><a class="action-btn" target="_blank" href="/console/${encodeURIComponent(r.call_sid)}">Console</a><a class="action-btn" href="/export/conversation/${encodeURIComponent(r.call_sid)}">Export</a></td>
+          </tr>`;
+        }).join('');}
+        document.getElementById('prevBtn').disabled=(state.page<=1);
+        document.getElementById('nextBtn').disabled=(state.page>=state.total_pages);
+        document.getElementById('pageNote').textContent=`Page ${state.page} of ${state.total_pages} · Total: ${data.total||0}`;
+      }catch(e){tb.innerHTML=`<tr><td colspan="8" class="error">Network error.</td></tr>`;}
+    }
+    function goPrev(){if(state.page>1)load(state.page-1);}
+    function goNext(){if(state.page<state.total_pages)load(state.page+1);}
+    function resetFilters(){['fPhone','fQ','fMinScore','fStart','fEnd'].forEach(id=>document.getElementById(id).value='');document.getElementById('fLevel').value='';load(1);}
+    function exportCsv(){window.location=`/export/leads${qs(getFilters())}`;}
+    document.addEventListener('DOMContentLoaded',()=>load(1));
+  </script>
+  {% include "include/footer.html" %}
+</body>
+</html>

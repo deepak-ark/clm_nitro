@@ -1,0 +1,1244 @@
+# routes/ui_routes.py
+from datetime import datetime, timedelta
+from typing import Optional, List, Dict
+
+from fastapi import APIRouter, Request, Query
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse, RedirectResponse, Response
+from fastapi.templating import Jinja2Templates
+
+from conversation_store import conversations, calls_meta
+from services.auth_service import require_login
+from services.db_mysql import (
+    fetch_calls,
+    fetch_messages_for_call_sid,
+    DB_ENABLED,
+    search_calls_for_history,
+    _get_conn,
+)
+
+import csv
+from io import StringIO
+import math
+import re
+import os
+from services.s3_service import S3Uploader
+from pathlib import Path
+from typing import List
+
+router = APIRouter()
+templates = Jinja2Templates(directory="templates")
+
+
+# ----------------- CSV SAFETY + BULLET FORMATTING HELPERS -----------------
+
+# Excel/Sheets can interpret cells starting with = + - @ as formulas (causes #NAME? etc.)
+_EXCEL_FORMULA_PREFIX = re.compile(r"^\s*[=+\-@]")
+
+def _excel_safe(v):
+    """
+    Prevent Excel/Sheets from interpreting text as a formula (CSV injection),
+    which otherwise causes issues like #NAME? for values starting with '-' etc.
+    """
+    if v is None:
+        return ""
+    if not isinstance(v, str):
+        v = str(v)
+    if _EXCEL_FORMULA_PREFIX.match(v):
+        return "'" + v  # Excel hides leading apostrophe and treats as text
+    return v
+
+# Convert leading "- " bullets on each line to a real bullet "• "
+_BULLET_FIX_RE = re.compile(r"(?m)^\s*-\s+")
+
+def _bullets_instead_of_dashes(text: str) -> str:
+    if not text:
+        return ""
+    return _BULLET_FIX_RE.sub("• ", text)
+
+def _csv_bytes_with_bom(csv_text: str) -> bytes:
+    # UTF-8 BOM helps Excel display bullets and Unicode correctly
+    return csv_text.encode("utf-8-sig")
+
+
+@router.get("/ui", response_class=HTMLResponse)
+async def ui(request: Request):
+    if not request.session.get("user"):
+        return RedirectResponse("/login", status_code=302)
+    return templates.TemplateResponse("ui.html", {"request": request})
+
+
+@router.get("/console/{call_sid}", response_class=HTMLResponse)
+async def console_view(request: Request, call_sid: str):
+    return templates.TemplateResponse(
+        "console.html",
+        {"request": request, "call_sid": call_sid},
+    )
+
+
+@router.get("/conversation/{call_sid}", response_class=JSONResponse)
+async def conversation_json(call_sid: str):
+    """
+    Return conversation transcript for a call.
+
+    Merge MySQL + in-memory so live console does not miss turns that are
+    present in memory but not yet visible in DB.
+    """
+    db_msgs = fetch_messages_for_call_sid(call_sid)
+    mem_msgs = conversations.get(call_sid, [])
+
+    if not db_msgs and not mem_msgs:
+        return JSONResponse([])
+
+    merged = []
+    seen = set()
+
+    for msg in db_msgs + mem_msgs:
+        role = msg.get("role")
+        text = msg.get("text")
+        ts = msg.get("ts")
+        key = (role or "", text or "", ts or "")
+        if key in seen:
+            continue
+        seen.add(key)
+        merged.append(
+            {
+                "role": role,
+                "text": text,
+                "ts": ts,
+            }
+        )
+
+    merged.sort(key=lambda m: (m.get("ts") or "", 0 if m.get("role") == "human" else 1))
+    return JSONResponse(merged)
+
+
+@router.get("/dashboard_data", response_class=JSONResponse)
+async def dashboard_data(page: int = Query(default=1, ge=1)):
+    """
+    Return list of calls for the dashboard (Active Calls panel)
+    with simple pagination (10 per page).
+    """
+    page_size = 10
+
+    if DB_ENABLED:
+        rows, total = search_calls_for_history(
+            phone=None,
+            start_date_str=None,
+            end_date_str=None,
+            page=page,
+            page_size=page_size,
+        )
+    else:
+        rows, total = _search_calls_in_memory(
+            phone=None,
+            start_date_str=None,
+            end_date_str=None,
+            page=page,
+            page_size=page_size,
+        )
+
+    total_pages = 1
+    if total > 0:
+        total_pages = max(1, math.ceil(total / page_size))
+
+    return JSONResponse(
+        {
+            "rows": rows,
+            "page": page,
+            "page_size": page_size,
+            "total": total,
+            "total_pages": total_pages,
+        }
+    )
+
+
+@router.get("/calls", response_class=JSONResponse)
+async def list_calls():
+    """
+    Similar to /dashboard_data but JSON structure under 'active_calls'.
+    """
+    rows = fetch_calls(limit=200)
+
+    if not rows:
+        for sid, meta in calls_meta.items():
+            rows.append(
+                {
+                    "sid": sid,
+                    "phone": meta.get("phone", ""),
+                    "status": meta.get("status", ""),
+                    "started_at": meta.get("started_at", ""),
+                }
+            )
+        rows.sort(key=lambda r: r["started_at"], reverse=True)
+
+    return JSONResponse({"active_calls": rows})
+
+
+# ---------- HISTORY PAGE + API ----------
+
+@router.get("/history", response_class=HTMLResponse)
+async def history_page(request: Request):
+    return templates.TemplateResponse("history.html", {"request": request})
+
+
+def _parse_iso(s: str):
+    if not s:
+        return None
+    try:
+        if s.endswith("Z"):
+            s = s[:-1]
+        return datetime.fromisoformat(s)
+    except Exception:
+        return None
+
+
+def _search_calls_in_memory(
+    phone: Optional[str],
+    start_date_str: Optional[str],
+    end_date_str: Optional[str],
+    page: int,
+    page_size: int,
+) -> (List[Dict], int):
+    start_dt = None
+    end_dt = None
+    if start_date_str:
+        try:
+            start_dt = datetime.strptime(start_date_str, "%Y-%m-%d")
+        except Exception:
+            start_dt = None
+    if end_date_str:
+        try:
+            end_dt = datetime.strptime(end_date_str, "%Y-%m-%d") + timedelta(days=1)
+        except Exception:
+            end_dt = None
+
+    all_rows: List[Dict] = []
+    for sid, meta in calls_meta.items():
+        phone_meta = meta.get("phone", "") or ""
+        started_at_iso = meta.get("started_at", "") or ""
+        started_at_dt = _parse_iso(started_at_iso) or datetime.min
+
+        if phone and phone not in phone_meta:
+            continue
+        if start_dt and started_at_dt < start_dt:
+            continue
+        if end_dt and started_at_dt >= end_dt:
+            continue
+
+        all_rows.append(
+            {
+                "sid": sid,
+                "phone": phone_meta,
+                "status": meta.get("status", ""),
+                "started_at": started_at_iso,
+                "ended_at": None,
+            }
+        )
+
+    all_rows.sort(key=lambda r: r["started_at"] or "", reverse=True)
+    total = len(all_rows)
+    if page < 1:
+        page = 1
+    start_idx = (page - 1) * page_size
+    end_idx = start_idx + page_size
+    rows = all_rows[start_idx:end_idx]
+    return rows, total
+
+
+@router.get("/api/history", response_class=JSONResponse)
+async def api_history(
+    phone: Optional[str] = Query(default=None),
+    start_date: Optional[str] = Query(default=None),
+    end_date: Optional[str] = Query(default=None),
+    page: int = Query(default=1, ge=1),
+):
+    page_size = 10
+
+    phone = (phone or "").strip() or None
+    start_date = (start_date or "").strip() or None
+    end_date = (end_date or "").strip() or None
+
+    if DB_ENABLED:
+        rows, total = search_calls_for_history(phone, start_date, end_date, page, page_size)
+    else:
+        rows, total = _search_calls_in_memory(phone, start_date, end_date, page, page_size)
+
+    total_pages = max(1, math.ceil(total / page_size)) if total > 0 else 1
+    if page > total_pages:
+        page = total_pages
+
+    return JSONResponse(
+        {
+            "rows": rows,
+            "page": page,
+            "page_size": page_size,
+            "total": total,
+            "total_pages": total_pages,
+        }
+    )
+
+
+# ---------- EXPORT CONVERSATION AS CSV ----------
+
+@router.get("/export/conversation/{call_sid}")
+async def export_conversation(call_sid: str):
+    """
+    Export a single call's conversation as CSV.
+    Columns: role, text, ts
+    """
+    msgs = fetch_messages_for_call_sid(call_sid)
+    if not msgs:
+        msgs = conversations.get(call_sid, [])
+
+    output = StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["role", "text", "ts"])
+
+    for m in msgs:
+        writer.writerow(
+            [
+                _excel_safe(m.get("role", "") or ""),
+                _excel_safe(m.get("text", "") or ""),
+                _excel_safe(m.get("ts", "") or ""),
+            ]
+        )
+
+    csv_text = output.getvalue()
+    filename = f"conversation_{call_sid}.csv"
+    headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
+
+    return Response(
+        content=_csv_bytes_with_bom(csv_text),
+        media_type="text/csv; charset=utf-8",
+        headers=headers,
+    )
+
+
+# ---------- LEADS PAGE + API + CSV EXPORT ----------
+
+@router.get("/leads", response_class=HTMLResponse)
+async def leads_page(request: Request):
+    if not request.session.get("user"):
+        return RedirectResponse("/login", status_code=302)
+    return templates.TemplateResponse("leads.html", {"request": request})
+
+
+def _iso(dt):
+    if not dt:
+        return None
+    return dt.isoformat() + "Z"
+
+
+@router.get("/api/leads", response_class=JSONResponse)
+async def api_leads(
+    phone: Optional[str] = Query(default=None),
+    q: Optional[str] = Query(default=None),
+    level: Optional[str] = Query(default=None),
+    min_score: Optional[int] = Query(default=None, ge=0, le=100),
+    start_date: Optional[str] = Query(default=None),
+    end_date: Optional[str] = Query(default=None),
+    page: int = Query(default=1, ge=1),
+):
+    if not DB_ENABLED:
+        return JSONResponse({"ok": False, "error": "DB required"}, status_code=400)
+
+    conn = _get_conn()
+    if conn is None:
+        return JSONResponse({"ok": False, "error": "DB connection failed"}, status_code=500)
+
+    page_size = 20
+    phone = (phone or "").strip() or None
+    q = (q or "").strip() or None
+    level = (level or "").strip().lower() or None
+    start_date = (start_date or "").strip() or None
+    end_date = (end_date or "").strip() or None
+
+    where = ["1=1"]
+    params = []
+
+    if phone:
+        where.append("dl.phone LIKE %s")
+        params.append(f"%{phone}%")
+
+    if level in ("high", "medium", "low"):
+        where.append("dl.interest_level = %s")
+        params.append(level)
+
+    if min_score is not None:
+        where.append("dl.interest_score >= %s")
+        params.append(int(min_score))
+
+    if start_date:
+        where.append("DATE(dl.created_at) >= %s")
+        params.append(start_date)
+
+    if end_date:
+        where.append("DATE(dl.created_at) <= %s")
+        params.append(end_date)
+
+    if q:
+        where.append(
+            "("
+            "ct.reference LIKE %s OR ct.company_name LIKE %s OR "
+            "dl.reason LIKE %s OR dl.next_step LIKE %s OR dl.summary_text LIKE %s"
+            ")"
+        )
+        like = f"%{q}%"
+        params.extend([like, like, like, like, like])
+
+    where_sql = " AND ".join(where)
+    offset = (page - 1) * page_size
+
+    try:
+        with conn.cursor(buffered=True) as cur:
+            cur.execute(
+                f"""
+                SELECT COUNT(*)
+                FROM demo_leads dl
+                LEFT JOIN (
+                    SELECT ca1.call_sid, ca1.contact_id, ca1.outcome
+                    FROM call_attempts ca1
+                    JOIN (
+                        SELECT call_sid, MAX(id) AS max_id
+                        FROM call_attempts
+                        GROUP BY call_sid
+                    ) x ON x.call_sid = ca1.call_sid AND x.max_id = ca1.id
+                ) ca ON ca.call_sid = dl.call_sid
+                LEFT JOIN contacts ct ON ct.id = ca.contact_id
+                WHERE {where_sql}
+                """,
+                tuple(params),
+            )
+            total = int(cur.fetchone()[0] or 0)
+
+            total_pages = max(1, math.ceil(total / page_size)) if total > 0 else 1
+            if page > total_pages:
+                page = total_pages
+                offset = (page - 1) * page_size
+
+            cur.execute(
+                f"""
+                SELECT
+                    dl.id,
+                    dl.created_at,
+                    dl.phone,
+                    dl.call_sid,
+                    dl.interest_level,
+                    dl.interest_score,
+                    dl.reason,
+                    dl.next_step,
+                    dl.follow_up_note,
+                    dl.summary_text,
+                    ct.reference,
+                    ct.company_name,
+                    c.status AS call_status,
+                    c.started_at AS call_started_at,
+                    c.ended_at AS call_ended_at,
+                    ca.outcome AS outcome
+                FROM demo_leads dl
+                LEFT JOIN calls c ON c.call_sid = dl.call_sid
+                LEFT JOIN (
+                    SELECT ca1.call_sid, ca1.contact_id, ca1.outcome
+                    FROM call_attempts ca1
+                    JOIN (
+                        SELECT call_sid, MAX(id) AS max_id
+                        FROM call_attempts
+                        GROUP BY call_sid
+                    ) x ON x.call_sid = ca1.call_sid AND x.max_id = ca1.id
+                ) ca ON ca.call_sid = dl.call_sid
+                LEFT JOIN contacts ct ON ct.id = ca.contact_id
+                WHERE {where_sql}
+                ORDER BY dl.created_at DESC
+                LIMIT %s OFFSET %s
+                """,
+                tuple(params) + (page_size, offset),
+            )
+            rows = cur.fetchall()
+
+        out = []
+        for r in rows:
+            (
+                lead_id,
+                created_at,
+                phone_v,
+                call_sid,
+                interest_level,
+                interest_score,
+                reason,
+                next_step,
+                follow_up_note,
+                summary_text,
+                reference,
+                company_name,
+                call_status,
+                call_started_at,
+                call_ended_at,
+                outcome,
+            ) = r
+
+            out.append(
+                {
+                    "id": lead_id,
+                    "created_at": _iso(created_at),
+                    "phone": phone_v or "",
+                    "call_sid": call_sid or "",
+                    "interest_level": (interest_level or "medium"),
+                    "interest_score": int(interest_score or 0),
+                    "reason": reason or "",
+                    "next_step": next_step or "",
+                    "follow_up_note": follow_up_note or "",
+                    "summary_text": summary_text or "",
+                    "reference": reference or "",
+                    "company_name": company_name or "",
+                    "call_status": call_status or "",
+                    "call_started_at": _iso(call_started_at),
+                    "call_ended_at": _iso(call_ended_at),
+                    "outcome": outcome or "",
+                }
+            )
+
+        return JSONResponse(
+            {
+                "ok": True,
+                "rows": out,
+                "page": page,
+                "page_size": page_size,
+                "total": total,
+                "total_pages": total_pages,
+            }
+        )
+
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
+
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
+@router.get("/export/leads")
+async def export_leads(
+    request: Request,
+    phone: Optional[str] = Query(default=None),
+    q: Optional[str] = Query(default=None),
+    level: Optional[str] = Query(default=None),
+    min_score: Optional[int] = Query(default=None, ge=0, le=100),
+    start_date: Optional[str] = Query(default=None),
+    end_date: Optional[str] = Query(default=None),
+):
+    if not request.session.get("user"):
+        return RedirectResponse("/login", status_code=302)
+
+    if not DB_ENABLED:
+        return JSONResponse({"ok": False, "error": "DB required"}, status_code=400)
+
+    conn = _get_conn()
+    if conn is None:
+        return JSONResponse({"ok": False, "error": "DB connection failed"}, status_code=500)
+
+    phone = (phone or "").strip() or None
+    q = (q or "").strip() or None
+    level = (level or "").strip().lower() or None
+    start_date = (start_date or "").strip() or None
+    end_date = (end_date or "").strip() or None
+
+    where = ["1=1"]
+    params = []
+
+    if phone:
+        where.append("dl.phone LIKE %s")
+        params.append(f"%{phone}%")
+
+    if level in ("high", "medium", "low"):
+        where.append("dl.interest_level = %s")
+        params.append(level)
+
+    if min_score is not None:
+        where.append("dl.interest_score >= %s")
+        params.append(int(min_score))
+
+    if start_date:
+        where.append("DATE(dl.created_at) >= %s")
+        params.append(start_date)
+
+    if end_date:
+        where.append("DATE(dl.created_at) <= %s")
+        params.append(end_date)
+
+    if q:
+        where.append(
+            "("
+            "ct.reference LIKE %s OR ct.company_name LIKE %s OR "
+            "dl.reason LIKE %s OR dl.next_step LIKE %s OR dl.summary_text LIKE %s"
+            ")"
+        )
+        like = f"%{q}%"
+        params.extend([like, like, like, like, like])
+
+    where_sql = " AND ".join(where)
+
+    try:
+        with conn.cursor(buffered=True) as cur:
+            cur.execute(
+                f"""
+                SELECT
+                    dl.created_at,
+                    dl.phone,
+                    ct.reference,
+                    ct.company_name,
+                    dl.interest_level,
+                    dl.interest_score,
+                    ca.outcome,
+                    c.status AS call_status,
+                    dl.reason,
+                    dl.next_step,
+                    dl.follow_up_note,
+                    dl.call_sid,
+                    dl.summary_text
+                FROM demo_leads dl
+                LEFT JOIN calls c ON c.call_sid = dl.call_sid
+                LEFT JOIN (
+                    SELECT ca1.call_sid, ca1.contact_id, ca1.outcome
+                    FROM call_attempts ca1
+                    JOIN (
+                        SELECT call_sid, MAX(id) AS max_id
+                        FROM call_attempts
+                        GROUP BY call_sid
+                    ) x ON x.call_sid = ca1.call_sid AND x.max_id = ca1.id
+                ) ca ON ca.call_sid = dl.call_sid
+                LEFT JOIN contacts ct ON ct.id = ca.contact_id
+                WHERE {where_sql}
+                ORDER BY dl.created_at DESC
+                """,
+                tuple(params),
+            )
+            rows = cur.fetchall()
+
+        output = StringIO()
+        writer = csv.writer(output)
+        writer.writerow(
+            [
+                "created_at",
+                "phone",
+                "reference",
+                "company_name",
+                "interest_level",
+                "interest_score",
+                "outcome",
+                "call_status",
+                "reason",
+                "next_step",
+                "follow_up_note",
+                "call_sid",
+                "summary_text",
+            ]
+        )
+
+        for r in rows:
+            (
+                created_at,
+                phone_v,
+                reference,
+                company_name,
+                lvl,
+                score,
+                outcome,
+                call_status,
+                reason,
+                next_step,
+                follow_up_note,
+                call_sid,
+                summary_text,
+            ) = r
+
+            # ✅ Convert "- " bullets to "• " so it looks right and avoids Excel formula parsing
+            summary_text_fixed = _bullets_instead_of_dashes(summary_text or "")
+
+            writer.writerow(
+                [
+                    created_at.isoformat() if created_at else "",
+                    _excel_safe(phone_v or ""),  # phone often starts with "+"
+                    _excel_safe(reference or ""),
+                    _excel_safe(company_name or ""),
+                    _excel_safe(lvl or ""),
+                    int(score or 0),
+                    _excel_safe(outcome or ""),
+                    _excel_safe(call_status or ""),
+                    _excel_safe(reason or ""),
+                    _excel_safe(next_step or ""),
+                    _excel_safe(follow_up_note or ""),
+                    _excel_safe(call_sid or ""),
+                    _excel_safe(summary_text_fixed),
+                ]
+            )
+
+        csv_text = output.getvalue()
+        filename = f"demo_leads_{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}.csv"
+        headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
+
+        return Response(
+            content=_csv_bytes_with_bom(csv_text),
+            media_type="text/csv; charset=utf-8",
+            headers=headers,
+        )
+
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
+
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+    
+@router.get("/api/recordings/{call_sid}", response_class=JSONResponse)
+async def recordings_for_call(call_sid: str):
+    if not call_sid:
+        return JSONResponse({
+            "urls": [],
+            "recording_s3_urls": [],
+            "recording_local_urls": [],
+            "source": "none",
+        })
+
+    uploader = S3Uploader()
+
+    # 1) Always prefer local files first
+    local_urls: List[str] = []
+    base_dirs = [
+        Path(os.getenv("RECORDINGS_DIR", "static/recordings")),
+        Path("static/recording"),
+        Path("static/recordings"),
+    ]
+
+    for base_dir in base_dirs:
+        call_dir = base_dir / call_sid
+        if not call_dir.exists() or not call_dir.is_dir():
+            continue
+
+        files = sorted(
+            [p for p in call_dir.iterdir() if p.is_file() and p.suffix.lower() in (".wav", ".mp3")],
+            key=lambda p: p.stat().st_mtime,
+            reverse=True,
+        )
+
+        for p in files:
+            p_posix = p.as_posix().replace("\\", "/")
+            if p_posix.startswith("static/"):
+                # cache-buster so browser does not reuse old URL
+                version = int(p.stat().st_mtime)
+                local_urls.append(f"/{p_posix}?v={version}")
+
+        if local_urls:
+            break
+
+    # 2) Only try S3 when local file is NOT available
+    recording_s3_urls: List[str] = []
+    if not local_urls:
+        try:
+            if uploader.enabled:
+                recording_s3_urls = uploader.list_recording_urls_for_call(call_sid)
+        except Exception:
+            recording_s3_urls = []
+
+    chosen = local_urls or recording_s3_urls
+    source = "local" if local_urls else ("s3" if recording_s3_urls else "none")
+
+    return JSONResponse({
+        "urls": chosen,
+        "recording_s3_urls": recording_s3_urls,
+        "recording_local_urls": local_urls,
+        "source": source,
+    })
+
+
+# ---------- REMOTE ACCESS PAGE + API + CSV EXPORT ----------
+
+@router.get("/remote-access", response_class=HTMLResponse)
+async def remote_access_page(request: Request):
+    if not request.session.get("user"):
+        return RedirectResponse("/login", status_code=302)
+    return templates.TemplateResponse("remote_access.html", {"request": request})
+
+
+@router.get("/api/remote-access", response_class=JSONResponse)
+async def api_remote_access(
+    phone: Optional[str] = Query(default=None),
+    q: Optional[str] = Query(default=None),
+    start_date: Optional[str] = Query(default=None),
+    end_date: Optional[str] = Query(default=None),
+    page: int = Query(default=1, ge=1),
+):
+    if not DB_ENABLED:
+        return JSONResponse({"ok": False, "error": "DB required"}, status_code=400)
+
+    conn = _get_conn()
+    if conn is None:
+        return JSONResponse({"ok": False, "error": "DB connection failed"}, status_code=500)
+
+    page_size = 20
+    phone = (phone or "").strip() or None
+    q = (q or "").strip() or None
+    start_date = (start_date or "").strip() or None
+    end_date = (end_date or "").strip() or None
+
+    where = ["1=1"]
+    params = []
+
+    if phone:
+        where.append("rar.phone LIKE %s")
+        params.append(f"%{phone}%")
+
+    if start_date:
+        where.append("DATE(rar.first_detected_at) >= %s")
+        params.append(start_date)
+
+    if end_date:
+        where.append("DATE(rar.first_detected_at) <= %s")
+        params.append(end_date)
+
+    if q:
+        where.append(
+            "("
+            "rar.call_sid LIKE %s OR rar.matched_phrase LIKE %s OR rar.transcript_snippet LIKE %s OR "
+            "ct.reference LIKE %s OR ct.company_name LIKE %s"
+            ")"
+        )
+        like = f"%{q}%"
+        params.extend([like, like, like, like, like])
+
+    where_sql = " AND ".join(where)
+    offset = (page - 1) * page_size
+
+    try:
+        with conn.cursor(buffered=True, dictionary=True) as cur:
+            cur.execute(
+                f"""
+                SELECT COUNT(*)
+                AS total
+                FROM remote_access_requests rar
+                LEFT JOIN contacts ct
+                  ON ct.phone = rar.phone AND (ct.is_delete=0 OR ct.is_delete IS NULL)
+                WHERE {where_sql}
+                """,
+                params,
+            )
+            total = int((cur.fetchone() or {}).get("total") or 0)
+
+            cur.execute(
+                f"""
+                SELECT
+                  rar.call_sid,
+                  rar.phone,
+                  rar.matched_phrase,
+                  rar.transcript_snippet,
+                  rar.mention_count,
+                  rar.first_detected_at,
+                  rar.last_detected_at,
+                  rar.status,
+                  ct.reference,
+                  ct.company_name
+                FROM remote_access_requests rar
+                LEFT JOIN contacts ct
+                  ON ct.phone = rar.phone AND (ct.is_delete=0 OR ct.is_delete IS NULL)
+                WHERE {where_sql}
+                ORDER BY rar.last_detected_at DESC
+                LIMIT %s OFFSET %s
+                """,
+                params + [page_size, offset],
+            )
+            rows = cur.fetchall() or []
+
+        # Convert datetimes to ISO
+        out = []
+        for r in rows:
+            r["first_detected_at"] = _iso(r.get("first_detected_at"))
+            r["last_detected_at"] = _iso(r.get("last_detected_at"))
+            out.append(r)
+
+        total_pages = max(1, math.ceil(total / page_size)) if total > 0 else 1
+        if page > total_pages:
+            page = total_pages
+
+        return JSONResponse(
+            {
+                "ok": True,
+                "rows": out,
+                "page": page,
+                "page_size": page_size,
+                "total": total,
+                "total_pages": total_pages,
+            }
+        )
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
+@router.get("/export/remote-access")
+async def export_remote_access(
+    request: Request,
+    phone: Optional[str] = Query(default=None),
+    q: Optional[str] = Query(default=None),
+    start_date: Optional[str] = Query(default=None),
+    end_date: Optional[str] = Query(default=None),
+):
+    if not request.session.get("user"):
+        return RedirectResponse("/login", status_code=302)
+
+    if not DB_ENABLED:
+        return JSONResponse({"ok": False, "error": "DB required"}, status_code=400)
+
+    conn = _get_conn()
+    if conn is None:
+        return JSONResponse({"ok": False, "error": "DB connection failed"}, status_code=500)
+
+    phone = (phone or "").strip() or None
+    q = (q or "").strip() or None
+    start_date = (start_date or "").strip() or None
+    end_date = (end_date or "").strip() or None
+
+    where = ["1=1"]
+    params = []
+
+    if phone:
+        where.append("rar.phone LIKE %s")
+        params.append(f"%{phone}%")
+
+    if start_date:
+        where.append("DATE(rar.first_detected_at) >= %s")
+        params.append(start_date)
+
+    if end_date:
+        where.append("DATE(rar.first_detected_at) <= %s")
+        params.append(end_date)
+
+    if q:
+        where.append(
+            "("
+            "rar.call_sid LIKE %s OR rar.matched_phrase LIKE %s OR rar.transcript_snippet LIKE %s OR "
+            "ct.reference LIKE %s OR ct.company_name LIKE %s"
+            ")"
+        )
+        like = f"%{q}%"
+        params.extend([like, like, like, like, like])
+
+    where_sql = " AND ".join(where)
+
+    try:
+        with conn.cursor(buffered=True, dictionary=True) as cur:
+            cur.execute(
+                f"""
+                SELECT
+                  rar.call_sid,
+                  rar.phone,
+                  rar.matched_phrase,
+                  rar.mention_count,
+                  rar.first_detected_at,
+                  rar.last_detected_at,
+                  rar.status,
+                  ct.reference,
+                  ct.company_name,
+                  rar.transcript_snippet
+                FROM remote_access_requests rar
+                LEFT JOIN contacts ct
+                  ON ct.phone = rar.phone AND (ct.is_delete=0 OR ct.is_delete IS NULL)
+                WHERE {where_sql}
+                ORDER BY rar.last_detected_at DESC
+                """,
+                params,
+            )
+            rows = cur.fetchall() or []
+
+        # CSV
+        out = StringIO()
+        w = csv.writer(out)
+        w.writerow([
+            "Call SID",
+            "Phone",
+            "Reference",
+            "Company",
+            "Matched Phrase",
+            "Mentions",
+            "First Detected (UTC)",
+            "Last Detected (UTC)",
+            "Status",
+            "Transcript Snippet",
+        ])
+
+        for r in rows:
+            w.writerow([
+                _excel_safe(r.get("call_sid")),
+                _excel_safe(r.get("phone")),
+                _excel_safe(r.get("reference") or ""),
+                _excel_safe(r.get("company_name") or ""),
+                _excel_safe(r.get("matched_phrase") or ""),
+                _excel_safe(r.get("mention_count") or 0),
+                _excel_safe(_iso(r.get("first_detected_at"))),
+                _excel_safe(_iso(r.get("last_detected_at"))),
+                _excel_safe(r.get("status") or ""),
+                _excel_safe(r.get("transcript_snippet") or ""),
+            ])
+
+        csv_text = out.getvalue()
+        headers = {
+            "Content-Disposition": 'attachment; filename="remote-access.csv"'
+        }
+        return Response(
+            content=_csv_bytes_with_bom(csv_text),
+            media_type="text/csv; charset=utf-8",
+            headers=headers,
+        )
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
+@router.get("/connect-requests", response_class=HTMLResponse)
+async def connect_requests_page(request: Request):
+    if not request.session.get("user"):
+        return RedirectResponse("/login", status_code=302)
+    return templates.TemplateResponse("connect_requests.html", {"request": request})
+
+
+@router.get("/api/connect-requests", response_class=JSONResponse)
+async def api_connect_requests(
+    phone: Optional[str] = Query(default=None),
+    q: Optional[str] = Query(default=None),
+    target_type: Optional[str] = Query(default=None),  # 'department' or 'person'
+    start_date: Optional[str] = Query(default=None),
+    end_date: Optional[str] = Query(default=None),
+    page: int = Query(default=1, ge=1),
+):
+    if not DB_ENABLED:
+        return JSONResponse({"ok": False, "error": "DB required"}, status_code=400)
+
+    conn = _get_conn()
+    if conn is None:
+        return JSONResponse({"ok": False, "error": "DB connection failed"}, status_code=500)
+
+    page_size = 20
+    phone = (phone or "").strip() or None
+    q = (q or "").strip() or None
+    target_type = (target_type or "").strip() or None
+    start_date = (start_date or "").strip() or None
+    end_date = (end_date or "").strip() or None
+
+    where = ["1=1"]
+    params = []
+
+    if phone:
+        where.append("cr.phone LIKE %s")
+        params.append(f"%{phone}%")
+
+    if target_type in ("department", "person"):
+        where.append("cr.target_type = %s")
+        params.append(target_type)
+
+    if start_date:
+        where.append("DATE(cr.first_detected_at) >= %s")
+        params.append(start_date)
+
+    if end_date:
+        where.append("DATE(cr.first_detected_at) <= %s")
+        params.append(end_date)
+
+    if q:
+        where.append(
+            "("
+            "cr.call_sid LIKE %s OR cr.target_value LIKE %s OR cr.matched_phrase LIKE %s OR cr.transcript_snippet LIKE %s OR "
+            "ct.reference LIKE %s OR ct.company_name LIKE %s"
+            ")"
+        )
+        like = f"%{q}%"
+        params.extend([like, like, like, like, like, like])
+
+    where_sql = " AND ".join(where)
+    offset = (page - 1) * page_size
+
+    try:
+        with conn.cursor(buffered=True, dictionary=True) as cur:
+            cur.execute(
+                f"""
+                SELECT COUNT(*) AS total
+                FROM connect_requests cr
+                LEFT JOIN contacts ct
+                  ON ct.phone = cr.phone AND (ct.is_delete=0 OR ct.is_delete IS NULL)
+                WHERE {where_sql}
+                """,
+                params,
+            )
+            total = int((cur.fetchone() or {}).get("total") or 0)
+
+            cur.execute(
+                f"""
+                SELECT
+                  cr.call_sid,
+                  cr.phone,
+                  cr.target_type,
+                  cr.target_value,
+                  cr.matched_phrase,
+                  cr.transcript_snippet,
+                  cr.mention_count,
+                  cr.first_detected_at,
+                  cr.last_detected_at,
+                  cr.status,
+                  ct.reference,
+                  ct.company_name
+                FROM connect_requests cr
+                LEFT JOIN contacts ct
+                  ON ct.phone = cr.phone AND (ct.is_delete=0 OR ct.is_delete IS NULL)
+                WHERE {where_sql}
+                ORDER BY cr.last_detected_at DESC
+                LIMIT %s OFFSET %s
+                """,
+                params + [page_size, offset],
+            )
+            rows = cur.fetchall() or []
+
+        out = []
+        for r in rows:
+            r["first_detected_at"] = _iso(r.get("first_detected_at"))
+            r["last_detected_at"] = _iso(r.get("last_detected_at"))
+            out.append(r)
+
+        total_pages = max(1, math.ceil(total / page_size)) if total > 0 else 1
+        if page > total_pages:
+            page = total_pages
+
+        return JSONResponse(
+            {"ok": True, "rows": out, "page": page, "page_size": page_size, "total": total, "total_pages": total_pages}
+        )
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+@router.get("/export/connect-requests")
+async def export_connect_requests(
+    request: Request,
+    phone: Optional[str] = Query(default=None),
+    q: Optional[str] = Query(default=None),
+    target_type: Optional[str] = Query(default=None),
+    start_date: Optional[str] = Query(default=None),
+    end_date: Optional[str] = Query(default=None),
+):
+    if not request.session.get("user"):
+        return RedirectResponse("/login", status_code=302)
+
+    if not DB_ENABLED:
+        return JSONResponse({"ok": False, "error": "DB required"}, status_code=400)
+
+    conn = _get_conn()
+    if conn is None:
+        return JSONResponse({"ok": False, "error": "DB connection failed"}, status_code=500)
+
+    phone = (phone or "").strip() or None
+    q = (q or "").strip() or None
+    target_type = (target_type or "").strip() or None
+    start_date = (start_date or "").strip() or None
+    end_date = (end_date or "").strip() or None
+
+    where = ["1=1"]
+    params = []
+
+    if phone:
+        where.append("cr.phone LIKE %s")
+        params.append(f"%{phone}%")
+
+    if target_type in ("department", "person"):
+        where.append("cr.target_type = %s")
+        params.append(target_type)
+
+    if start_date:
+        where.append("DATE(cr.first_detected_at) >= %s")
+        params.append(start_date)
+
+    if end_date:
+        where.append("DATE(cr.first_detected_at) <= %s")
+        params.append(end_date)
+
+    if q:
+        where.append(
+            "("
+            "cr.call_sid LIKE %s OR cr.target_value LIKE %s OR cr.matched_phrase LIKE %s OR cr.transcript_snippet LIKE %s OR "
+            "ct.reference LIKE %s OR ct.company_name LIKE %s"
+            ")"
+        )
+        like = f"%{q}%"
+        params.extend([like, like, like, like, like, like])
+
+    where_sql = " AND ".join(where)
+
+    try:
+        with conn.cursor(buffered=True, dictionary=True) as cur:
+            cur.execute(
+                f"""
+                SELECT
+                  cr.call_sid,
+                  cr.phone,
+                  ct.reference,
+                  ct.company_name,
+                  cr.target_type,
+                  cr.target_value,
+                  cr.matched_phrase,
+                  cr.mention_count,
+                  cr.first_detected_at,
+                  cr.last_detected_at,
+                  cr.status,
+                  cr.transcript_snippet
+                FROM connect_requests cr
+                LEFT JOIN contacts ct
+                  ON ct.phone = cr.phone AND (ct.is_delete=0 OR ct.is_delete IS NULL)
+                WHERE {where_sql}
+                ORDER BY cr.last_detected_at DESC
+                """,
+                params,
+            )
+            rows = cur.fetchall() or []
+
+        out = StringIO()
+        w = csv.writer(out)
+        w.writerow([
+            "Call SID", "Phone", "Reference", "Company",
+            "Target Type", "Target", "Matched Phrase", "Mentions",
+            "First Detected (UTC)", "Last Detected (UTC)", "Status",
+            "Transcript Snippet",
+        ])
+
+        for r in rows:
+            w.writerow([
+                _excel_safe(r.get("call_sid")),
+                _excel_safe(r.get("phone")),
+                _excel_safe(r.get("reference") or ""),
+                _excel_safe(r.get("company_name") or ""),
+                _excel_safe(r.get("target_type") or ""),
+                _excel_safe(r.get("target_value") or ""),
+                _excel_safe(r.get("matched_phrase") or ""),
+                _excel_safe(r.get("mention_count") or 0),
+                _excel_safe(_iso(r.get("first_detected_at"))),
+                _excel_safe(_iso(r.get("last_detected_at"))),
+                _excel_safe(r.get("status") or ""),
+                _excel_safe(r.get("transcript_snippet") or ""),
+            ])
+
+        csv_text = out.getvalue()
+        headers = {"Content-Disposition": 'attachment; filename="connect-requests.csv"'}
+        return Response(content=_csv_bytes_with_bom(csv_text), media_type="text/csv; charset=utf-8", headers=headers)
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass

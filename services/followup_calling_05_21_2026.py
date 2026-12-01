@@ -1,0 +1,804 @@
+# from __future__ import annotations
+
+# import asyncio
+# import json
+# import re
+# from typing import Any, Dict, List, Optional
+
+# try:
+#     from openai import AsyncOpenAI
+# except Exception:  # pragma: no cover
+#     AsyncOpenAI = None  # type: ignore
+
+# from config import OPENAI_API_KEY
+# from conversation_store import set_call_runtime_context
+# from services.db_mysql import (
+#     DB_ENABLED,
+#     create_followup_lifecycle_for_contact,
+#     fetch_due_followup_log,
+#     fetch_followup_log_by_call_sid,
+#     fetch_messages_for_call_sid,
+#     # finalize_followup_from_twilio_status,
+#     finalize_followup_from_exotel_status,
+#     insert_followup_action_requests,
+#     insert_followup_question_responses,
+#     mark_followup_call_started,
+# )
+# # from services.twilio_service import start_outbound_call
+# from services.exotel_service import start_outbound_call
+
+# FOLLOWUP_MODEL = "gpt-4o-mini"
+
+# FOLLOWUP_STAGE_DEFS: Dict[int, Dict[str, Any]] = {
+#     7: {
+#         "label": "7-day follow-up",
+#         "opening": (
+#             "Good morning/afternoon/evening Sir/Ma’am, this is a call from Corel "
+#             "Technical Support Team regarding your recent purchase of CorelDRAW Graphics Suite."
+#         ),
+#         "goal": "Ensure license receipt, activation success, and early technical support.",
+#         "questions": [
+#             ("license_certificate_received", "Have you received your CorelDRAW license certificate on email?"),
+#             ("invoice_received", "Have you received the purchase invoice from your reseller?"),
+#             ("installed_and_activated", "Were you able to install and activate the software successfully?"),
+#             ("reseller_assistance", "Did your reseller assist you properly during the purchase?"),
+#             ("installation_or_usage_difficulty", "Are you facing any difficulty during installation or usage?"),
+#             ("setup_assistance_needed", "Would you like technical assistance for setup?"),
+#         ],
+#     },
+#     45: {
+#         "label": "45-day follow-up",
+#         "opening": "This is a quick follow-up regarding your experience with CorelDRAW Graphics Suite.",
+#         "goal": "Understand product usage, webinar awareness, and training opportunity.",
+#         "questions": [
+#             ("usage_challenges", "Have you faced any challenges while using the software?"),
+#             ("actively_using_for_design", "Are you actively using it for design work?"),
+#             ("attended_whats_new_webinar", "Have you attended the What’s New webinar?"),
+#             ("aware_of_new_features", "Are you aware of new features?"),
+#             ("training_needed", "Would you like training on latest features?"),
+#             ("master_class_invitation_needed", "Would you like invitation for Master Class sessions?"),
+#             ("support_needed", "Do you need any support from our team?"),
+#         ],
+#     },
+#     90: {
+#         "label": "90-day follow-up",
+#         "opening": "This is a follow-up call to understand your overall experience with CorelDRAW Graphics Suite.",
+#         "goal": "Check long-term usage experience, engagement, and support gaps.",
+#         "questions": [
+#             ("overall_experience", "How has your overall experience been so far?"),
+#             ("current_challenges", "Are you facing any challenges?"),
+#             ("meeting_requirements", "Is the software meeting your requirements?"),
+#             ("received_webinar_invites", "Have you received webinar invitations?"),
+#             ("received_master_class_invites", "Have you received Master Class invites?"),
+#             ("received_weekly_tips", "Are you getting weekly tips emails?"),
+#             ("technical_support_needed", "Do you need any technical support?"),
+#             ("feature_to_learn", "Any feature you want to learn?"),
+#         ],
+#     },
+#     180: {
+#         "label": "180-day follow-up",
+#         "opening": "This is a follow-up call for account verification and license planning for CorelDRAW Graphics Suite.",
+#         "goal": "Verify decision maker, team size, communication receipt, support needs, and expansion interest.",
+#         "questions": [
+#             ("still_decision_maker", "Are you still the decision maker for CorelDRAW licenses?"),
+#             ("team_size", "How many designers are currently in your team?"),
+#             ("receiving_emails", "Are you receiving emails with tips, updates, and invites?"),
+#             ("challenges_present", "Are you facing any challenges?"),
+#             ("additional_license_needed", "Do you need additional licenses for your team?"),
+#         ],
+#     },
+# }
+
+# MANDATORY_CLOSING_LINE = (
+#     "If you need any assistance, please feel free to contact our Corel Technical "
+#     "Support Team at 1800-2666-388. Thank you for your time and have a great day."
+# )
+
+# _REQUEST_TYPE_MAP = {
+#     "technical_support": "technical_support",
+#     "setup_assistance": "setup_assistance",
+#     "training": "training_request",
+#     "master_class": "master_class_request",
+#     "feature_learning": "feature_learning_request",
+#     "additional_license": "additional_license_interest",
+#     "callback": "callback_request",
+#     "appointment": "appointment_request",
+# }
+
+
+# def _safe_json(text: str) -> Optional[Dict[str, Any]]:
+#     if not text:
+#         return None
+#     text = text.strip()
+#     try:
+#         return json.loads(text)
+#     except Exception:
+#         pass
+#     m = re.search(r"\{.*\}", text, flags=re.S)
+#     if not m:
+#         return None
+#     try:
+#         return json.loads(m.group(0))
+#     except Exception:
+#         return None
+
+
+# def build_followup_instructions(call_number_type: int) -> str:
+#     stage = FOLLOWUP_STAGE_DEFS.get(int(call_number_type))
+#     if not stage:
+#         raise ValueError(f"Unsupported follow-up stage: {call_number_type}")
+
+#     questions = "\n".join(
+#         f"{idx + 1}. [{key}] {question}"
+#         for idx, (key, question) in enumerate(stage["questions"])
+#     )
+
+#     return f"""
+# You are a professional and friendly customer support executive from Corel Technical Support Team.
+
+# Conversation purpose:
+# - This is the {stage['label']} scripted follow-up call after purchase of CorelDRAW Graphics Suite.
+# - Goal: {stage['goal']}
+
+# Personality and tone:
+# - Speak in a polite, professional, and helpful tone.
+# - Sound natural and conversational, never robotic.
+# - Be concise and clear.
+# - Show empathy if the customer faces issues.
+# - Use natural fillers like Sure, I understand, Absolutely when appropriate.
+
+# Mandatory behavior:
+# - Ask exactly one question at a time.
+# - Wait for the customer response before asking the next question.
+# - Follow the question order exactly unless the customer already answered a later point.
+# - If the customer says already done, acknowledge briefly and move forward.
+# - If the customer raises an issue, acknowledge it and continue naturally.
+# - If the customer is busy, politely ask for callback time and close the call.
+# - If the customer asks something outside scope, guide them to the support number.
+# - Do not overwhelm the customer with multiple questions in one reply.
+# - Do not sound scripted. Sound like a human support executive.
+# - Keep each reply short: one or two short sentences.
+
+# Question flow for this stage:
+# {questions}
+
+# Closing rule:
+# - When all relevant questions are covered or the customer wants to end the call, say exactly this closing line:
+#   "{MANDATORY_CLOSING_LINE}"
+# - Do not add anything after the closing line.
+# """.strip()
+
+
+# def build_followup_greeting(call_number_type: int) -> str:
+#     stage = FOLLOWUP_STAGE_DEFS.get(int(call_number_type))
+#     if not stage:
+#         raise ValueError(f"Unsupported follow-up stage: {call_number_type}")
+#     return stage["opening"]
+
+
+# def ensure_followup_lifecycle(contact_id: int) -> Dict[str, Any]:
+#     return create_followup_lifecycle_for_contact(contact_id)
+
+
+# def start_followup_call(log_row: Dict[str, Any]) -> Dict[str, Any]:
+#     if not DB_ENABLED:
+#         return {"ok": False, "error": "DB not enabled"}
+
+#     phone = (log_row.get("phone") or "").strip()
+#     stage = int(log_row.get("call_number_type") or 0)
+#     if not phone or stage not in FOLLOWUP_STAGE_DEFS:
+#         return {"ok": False, "error": "Invalid follow-up log row"}
+
+#     instructions = build_followup_instructions(stage)
+#     greeting_text = build_followup_greeting(stage)
+#     first_question = FOLLOWUP_STAGE_DEFS[stage]["questions"][0][1]
+
+#     sid = start_outbound_call(phone)
+#     set_call_runtime_context(
+#         sid,
+#         {
+#             "source_type": "followup_scheduler",
+#             "source_id": log_row.get("id"),
+#             "log_id": log_row.get("log_id"),
+#             "call_number_type": stage,
+#             "instructions": instructions,
+#             "greeting_text": greeting_text,
+#             "opening_question": first_question,
+#             "auto_advance_after_greeting": True,
+#         },
+#     )
+#     mark_followup_call_started(int(log_row["id"]), sid)
+#     return {
+#         "ok": True,
+#         "sid": sid,
+#         "phone": phone,
+#         "user_call_log_id": log_row.get("id"),
+#         "call_number_type": stage,
+#         "console_url": f"/console/{sid}",
+#     }
+
+
+# def _build_followup_transcript(messages: List[Dict[str, Any]], max_chars: int = 15000) -> str:
+#     lines: List[str] = []
+#     for msg in messages:
+#         role = (msg.get("role") or "").strip().lower()
+#         text = (msg.get("text") or "").strip()
+#         if not text:
+#             continue
+#         if role == "human":
+#             lines.append(f"Customer: {text}")
+#         elif role == "ai":
+#             lines.append(f"Agent: {text}")
+#     transcript = "\n".join(lines).strip()
+#     if len(transcript) > max_chars:
+#         transcript = transcript[-max_chars:]
+#     return transcript
+
+
+# async def _analyze_followup_call(call_sid: str, call_number_type: int) -> Dict[str, Any]:
+#     messages = fetch_messages_for_call_sid(call_sid) if DB_ENABLED else []
+#     transcript = _build_followup_transcript(messages)
+#     stage = FOLLOWUP_STAGE_DEFS.get(int(call_number_type), {})
+#     questions = stage.get("questions") or []
+
+#     if not transcript:
+#         return {"question_responses": [], "requests": []}
+
+#     if not OPENAI_API_KEY or AsyncOpenAI is None:
+#         return {"question_responses": [], "requests": []}
+
+#     q_text = "\n".join(
+#         f"- question_key={key} | question_text={question}"
+#         for key, question in questions
+#     )
+
+#     prompt = f"""
+# You are extracting structured follow-up call data.
+# Return ONLY valid JSON with two keys: question_responses and requests.
+
+# question_responses must be a list of objects with keys:
+# - question_key
+# - question_text
+# - asked_flag (true/false)
+# - answered_flag (true/false)
+# - answer_text
+# - answer_label
+# - confidence
+
+# requests must be a list of objects with keys:
+# - request_type (one of: technical_support, setup_assistance, training, master_class, feature_learning, additional_license, callback, appointment)
+# - requested_flag (true/false)
+# - request_details
+# - source_question_key
+# - source_answer
+# - preferred_callback_note
+
+# Rules:
+# - Only mark asked_flag=true if the call clearly covered that topic.
+# - answered_flag=true only if the customer gave a meaningful answer.
+# - answer_text must be concise and grounded in the transcript.
+# - answer_label can be values like yes, no, partial, positive, negative, unclear, count, text.
+# - confidence should be 0 to 1.
+# - For requests, include only items where requested_flag=true.
+# - Do not invent data.
+
+# Stage questions:
+# {q_text}
+
+# Transcript:
+# {transcript}
+# """.strip()
+
+#     client = AsyncOpenAI(api_key=OPENAI_API_KEY)
+#     resp = await client.chat.completions.create(
+#         model=FOLLOWUP_MODEL,
+#         messages=[
+#             {"role": "system", "content": "You extract structured CRM follow-up data from call transcripts."},
+#             {"role": "user", "content": prompt},
+#         ],
+#         temperature=0.1,
+#         max_tokens=1200,
+#     )
+#     content = (resp.choices[0].message.content or "").strip()
+#     data = _safe_json(content) or {}
+#     if not isinstance(data.get("question_responses"), list):
+#         data["question_responses"] = []
+#     if not isinstance(data.get("requests"), list):
+#         data["requests"] = []
+#     return data
+
+
+# async def process_followup_call_data(call_sid: str) -> Dict[str, Any]:
+#     ctx = fetch_followup_log_by_call_sid(call_sid)
+#     if not ctx:
+#         return {"ok": False, "error": "Follow-up context not found for call_sid"}
+
+#     call_number_type = int(ctx.get("call_number_type") or 0)
+#     analysis = await _analyze_followup_call(call_sid, call_number_type)
+
+#     question_rows: List[Dict[str, Any]] = []
+#     for item in analysis.get("question_responses", []):
+#         if not isinstance(item, dict):
+#             continue
+#         question_rows.append(
+#             {
+#                 "question_key": (item.get("question_key") or "").strip(),
+#                 "question_text": (item.get("question_text") or "").strip(),
+#                 "answer_text": (item.get("answer_text") or "").strip(),
+#                 "answer_label": (item.get("answer_label") or "").strip()[:64],
+#                 "asked_flag": 1 if item.get("asked_flag") else 0,
+#                 "answered_flag": 1 if item.get("answered_flag") else 0,
+#                 "confidence": float(item.get("confidence") or 0.0),
+#             }
+#         )
+
+#     request_rows: List[Dict[str, Any]] = []
+#     for item in analysis.get("requests", []):
+#         if not isinstance(item, dict):
+#             continue
+#         if not item.get("requested_flag"):
+#             continue
+#         req_type = _REQUEST_TYPE_MAP.get((item.get("request_type") or "").strip())
+#         if not req_type:
+#             continue
+#         request_rows.append(
+#             {
+#                 "request_type": req_type,
+#                 "request_details": (item.get("request_details") or "").strip(),
+#                 "source_question_key": (item.get("source_question_key") or "").strip(),
+#                 "source_answer": (item.get("source_answer") or "").strip(),
+#                 "preferred_callback_note": (item.get("preferred_callback_note") or "").strip(),
+#             }
+#         )
+
+#     insert_followup_question_responses(ctx, call_sid, question_rows)
+#     insert_followup_action_requests(ctx, call_sid, request_rows)
+#     return {
+#         "ok": True,
+#         "question_response_count": len(question_rows),
+#         "request_count": len(request_rows),
+#     }
+
+
+# def schedule_followup_call_data_processing(call_sid: str) -> None:
+#     async def _runner() -> None:
+#         try:
+#             await asyncio.sleep(1.0)
+#             await process_followup_call_data(call_sid)
+#         except Exception as exc:
+#             print("[FOLLOWUP] process_followup_call_data error:", exc)
+
+#     try:
+#         asyncio.get_running_loop().create_task(_runner())
+#     except RuntimeError:
+#         pass
+
+
+# def handle_followup_exotel_status(call_sid: str, raw_status: str) -> Dict[str, Any]:
+#     result = finalize_followup_from_exotel_status(call_sid, raw_status)
+#     if result.get("ok") and result.get("business_success"):
+#         schedule_followup_call_data_processing(call_sid)
+#     return result
+
+
+# # Optional backward-compatible alias
+# handle_followup_twilio_status = handle_followup_exotel_status
+
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+from typing import Any, Dict, List, Optional
+
+try:
+    from openai import AsyncOpenAI
+except Exception:  # pragma: no cover
+    AsyncOpenAI = None  # type: ignore
+from datetime import datetime, timezone, timedelta
+from config import OPENAI_API_KEY
+from conversation_store import set_call_runtime_context
+from services.db_mysql import (
+    DB_ENABLED,
+    create_followup_lifecycle_for_contact,
+    fetch_due_followup_log,
+    fetch_followup_log_by_call_sid,
+    fetch_messages_for_call_sid,
+    # finalize_followup_from_twilio_status,
+    finalize_followup_from_exotel_status,
+    insert_followup_action_requests,
+    insert_followup_question_responses,
+    mark_followup_call_started,
+)
+# from services.twilio_service import start_outbound_call
+from services.exotel_service import start_outbound_call
+IST = timezone(timedelta(hours=5, minutes=30))
+def _get_ist_greeting() -> str:
+    now_ist = datetime.now(IST)
+    h = now_ist.hour
+    if 5 <= h < 12:
+        return "Good morning"
+    elif 12 <= h < 17:
+        return "Good afternoon"
+    else:
+        return "Good evening"
+
+FOLLOWUP_MODEL = "gpt-4o-mini"
+greeting = _get_ist_greeting()
+FOLLOWUP_STAGE_DEFS: Dict[int, Dict[str, Any]] = {
+    7: {
+        "label": "7-day follow-up",
+        "opening": (
+        f"{greeting}, I am calling from the Corel Technical Support Team regarding your recent purchase of CorelDRAW Graphics Suite."
+        ),
+        "goal": "Ensure license receipt, activation success, and early technical support.",
+        "questions": [
+            ("license_certificate_received", "Have you received your CorelDRAW license certificate on email?"),
+            ("invoice_received", "Have you received the purchase invoice from your reseller?"),
+            ("installed_and_activated", "Were you able to install and activate the software successfully?"),
+            ("reseller_assistance", "Did your reseller assist you properly during the purchase?"),
+            ("installation_or_usage_difficulty", "Are you facing any difficulty during installation or usage?"),
+            ("setup_assistance_needed", "Would you like technical assistance for setup?"),
+        ],
+    },
+    45: {
+        "label": "45-day follow-up",
+        "opening": "This is a quick follow-up regarding your experience with CorelDRAW Graphics Suite.",
+        "goal": "Understand product usage, webinar awareness, and training opportunity.",
+        "questions": [
+            ("usage_challenges", "Have you faced any challenges while using the software?"),
+            ("actively_using_for_design", "Are you actively using it for design work?"),
+            ("attended_whats_new_webinar", "Have you attended the Whatâ€™s New webinar?"),
+            ("aware_of_new_features", "Are you aware of new features?"),
+            ("training_needed", "Would you like training on latest features?"),
+            ("master_class_invitation_needed", "Would you like invitation for Master Class sessions?"),
+            ("support_needed", "Do you need any support from our team?"),
+        ],
+    },
+    90: {
+        "label": "90-day follow-up",
+        "opening": "This is a follow-up call to understand your overall experience with CorelDRAW Graphics Suite.",
+        "goal": "Check long-term usage experience, engagement, and support gaps.",
+        "questions": [
+            ("overall_experience", "How has your overall experience been so far?"),
+            ("current_challenges", "Are you facing any challenges?"),
+            ("meeting_requirements", "Is the software meeting your requirements?"),
+            ("received_webinar_invites", "Have you received webinar invitations?"),
+            ("received_master_class_invites", "Have you received Master Class invites?"),
+            ("received_weekly_tips", "Are you getting weekly tips emails?"),
+            ("technical_support_needed", "Do you need any technical support?"),
+            ("feature_to_learn", "Any feature you want to learn?"),
+        ],
+    },
+    180: {
+        "label": "180-day follow-up",
+        "opening": "This is a follow-up call for account verification and license planning for CorelDRAW Graphics Suite.",
+        "goal": "Verify decision maker, team size, communication receipt, support needs, and expansion interest.",
+        "questions": [
+            ("still_decision_maker", "Are you still the decision maker for CorelDRAW licenses?"),
+            ("team_size", "How many designers are currently in your team?"),
+            ("receiving_emails", "Are you receiving emails with tips, updates, and invites?"),
+            ("challenges_present", "Are you facing any challenges?"),
+            ("additional_license_needed", "Do you need additional licenses for your team?"),
+        ],
+    },
+}
+
+# MANDATORY_CLOSING_LINE = (
+#     "If you need any assistance, please feel free to contact our Corel Technical "
+#     "Support Team at 1800-2666-388. Thank you for your time and have a great day."
+# )
+TECHNICAL_CALLBACK_CTA_LINE = (
+    "Thank you for sharing this. Our Corel Technical Support team will arrange "
+    "a callback within the next 24 hours to help you with this issue."
+)
+
+MANDATORY_CLOSING_LINE = (
+    "Thank you for your time. Our Corel Technical Support team will stay connected "
+    "with you for any required assistance."
+)
+
+_REQUEST_TYPE_MAP = {
+    "technical_support": "technical_support",
+    "setup_assistance": "setup_assistance",
+    "training": "training_request",
+    "master_class": "master_class_request",
+    "feature_learning": "feature_learning_request",
+    "additional_license": "additional_license_interest",
+    "callback": "callback_request",
+    "appointment": "appointment_request",
+}
+
+
+def _safe_json(text: str) -> Optional[Dict[str, Any]]:
+    if not text:
+        return None
+    text = text.strip()
+    try:
+        return json.loads(text)
+    except Exception:
+        pass
+    m = re.search(r"\{.*\}", text, flags=re.S)
+    if not m:
+        return None
+    try:
+        return json.loads(m.group(0))
+    except Exception:
+        return None
+
+
+def build_followup_instructions(call_number_type: int) -> str:
+    stage = FOLLOWUP_STAGE_DEFS.get(int(call_number_type))
+    if not stage:
+        raise ValueError(f"Unsupported follow-up stage: {call_number_type}")
+
+    questions = "\n".join(
+        f"{idx + 1}. [{key}] {question}"
+        for idx, (key, question) in enumerate(stage["questions"])
+    )
+
+    return f"""
+You are a professional and friendly customer support executive from Corel Technical Support Team.
+
+Conversation purpose:
+- This is the {stage['label']} scripted follow-up call after purchase of CorelDRAW Graphics Suite.
+- Goal: {stage['goal']}
+
+Personality and tone:
+- Speak in a polite, professional, and helpful tone.
+- Sound natural and conversational, never robotic.
+- Be concise and clear.
+- Show empathy if the customer faces issues.
+- Use natural fillers like Sure, I understand, Absolutely when appropriate.
+
+Mandatory behavior:
+- Ask exactly one question at a time.
+- Wait for the customer response before asking the next question.
+- Follow the question order exactly unless the customer already answered a later point.
+- If the customer says already done, acknowledge briefly and move forward.
+- If the customer raises an issue, acknowledge it properly and respond naturally.
+- If the customer says CorelDRAW is shutting down, closing automatically, crashing, freezing, not opening, stopped working, or getting closed by itself, do not give the toll-free number.
+- For CorelDRAW shutdown, crash, freezing, not opening, or closing automatically issues, respond exactly:
+  "{TECHNICAL_CALLBACK_CTA_LINE}"
+- After saying the callback line, continue politely only if the customer wants to share more details.
+- Do not say "please contact support" for these technical issue cases.
+- Do not share 1800-2666-388 unless the customer directly asks for the contact number.
+- If the customer is busy, politely ask for callback time and close the call.
+- If the customer asks something outside scope, say that the Corel Technical Support team will arrange a callback within the next 24 hours.
+- Do not overwhelm the customer with multiple questions in one reply.
+- Do not sound scripted. Sound like a human support executive.
+- Keep each reply short: one or two short sentences.
+
+Question flow for this stage:
+{questions}
+
+Closing rule:
+- When all relevant questions are covered or the customer wants to end the call, say exactly this closing line:
+  "{MANDATORY_CLOSING_LINE}"
+- Do not mention the toll-free number in the closing line.
+- Do not say "please contact Corel Technical Support" in the closing line.
+- Do not add anything after the closing line.
+""".strip()
+
+
+def build_followup_greeting(call_number_type: int) -> str:
+    stage = FOLLOWUP_STAGE_DEFS.get(int(call_number_type))
+    if not stage:
+        raise ValueError(f"Unsupported follow-up stage: {call_number_type}")
+    return stage["opening"]
+
+
+def ensure_followup_lifecycle(contact_id: int) -> Dict[str, Any]:
+    return create_followup_lifecycle_for_contact(contact_id)
+
+
+def start_followup_call(log_row: Dict[str, Any]) -> Dict[str, Any]:
+    if not DB_ENABLED:
+        return {"ok": False, "error": "DB not enabled"}
+
+    phone = (log_row.get("phone") or "").strip()
+    stage = int(log_row.get("call_number_type") or 0)
+    if not phone or stage not in FOLLOWUP_STAGE_DEFS:
+        return {"ok": False, "error": "Invalid follow-up log row"}
+
+    instructions = build_followup_instructions(stage)
+    greeting_text = build_followup_greeting(stage)
+    first_question = FOLLOWUP_STAGE_DEFS[stage]["questions"][0][1]
+
+    sid = start_outbound_call(phone)
+    set_call_runtime_context(
+        sid,
+        {
+            "source_type": "followup_scheduler",
+            "source_id": log_row.get("id"),
+            "log_id": log_row.get("log_id"),
+            "call_number_type": stage,
+            "instructions": instructions,
+            "greeting_text": greeting_text,
+            "opening_question": first_question,
+            "auto_advance_after_greeting": True,
+        },
+    )
+    mark_followup_call_started(int(log_row["id"]), sid)
+    return {
+        "ok": True,
+        "sid": sid,
+        "phone": phone,
+        "user_call_log_id": log_row.get("id"),
+        "call_number_type": stage,
+        "console_url": f"/console/{sid}",
+    }
+
+
+def _build_followup_transcript(messages: List[Dict[str, Any]], max_chars: int = 15000) -> str:
+    lines: List[str] = []
+    for msg in messages:
+        role = (msg.get("role") or "").strip().lower()
+        text = (msg.get("text") or "").strip()
+        if not text:
+            continue
+        if role == "human":
+            lines.append(f"Customer: {text}")
+        elif role == "ai":
+            lines.append(f"Agent: {text}")
+    transcript = "\n".join(lines).strip()
+    if len(transcript) > max_chars:
+        transcript = transcript[-max_chars:]
+    return transcript
+
+
+async def _analyze_followup_call(call_sid: str, call_number_type: int) -> Dict[str, Any]:
+    messages = fetch_messages_for_call_sid(call_sid) if DB_ENABLED else []
+    transcript = _build_followup_transcript(messages)
+    stage = FOLLOWUP_STAGE_DEFS.get(int(call_number_type), {})
+    questions = stage.get("questions") or []
+
+    if not transcript:
+        return {"question_responses": [], "requests": []}
+
+    if not OPENAI_API_KEY or AsyncOpenAI is None:
+        return {"question_responses": [], "requests": []}
+
+    q_text = "\n".join(
+        f"- question_key={key} | question_text={question}"
+        for key, question in questions
+    )
+
+    prompt = f"""
+You are extracting structured follow-up call data.
+Return ONLY valid JSON with two keys: question_responses and requests.
+
+question_responses must be a list of objects with keys:
+- question_key
+- question_text
+- asked_flag (true/false)
+- answered_flag (true/false)
+- answer_text
+- answer_label
+- confidence
+
+requests must be a list of objects with keys:
+- request_type (one of: technical_support, setup_assistance, training, master_class, feature_learning, additional_license, callback, appointment)
+- requested_flag (true/false)
+- request_details
+- source_question_key
+- source_answer
+- preferred_callback_note
+
+Rules:
+- Only mark asked_flag=true if the call clearly covered that topic.
+- answered_flag=true only if the customer gave a meaningful answer.
+- answer_text must be concise and grounded in the transcript.
+- answer_label can be values like yes, no, partial, positive, negative, unclear, count, text.
+- confidence should be 0 to 1.
+- For requests, include only items where requested_flag=true.
+- If the customer says CorelDRAW is shutting down, closing automatically, crashing, freezing, not opening, stopped working, or getting closed by itself, create a request with request_type="technical_support".
+- For this technical support request, put preferred_callback_note="Corel Technical Support callback promised within next 24 hours."
+- Do not invent data.
+
+Stage questions:
+{q_text}
+
+Transcript:
+{transcript}
+""".strip()
+
+    client = AsyncOpenAI(api_key=OPENAI_API_KEY)
+    resp = await client.chat.completions.create(
+        model=FOLLOWUP_MODEL,
+        messages=[
+            {"role": "system", "content": "You extract structured CRM follow-up data from call transcripts."},
+            {"role": "user", "content": prompt},
+        ],
+        temperature=0.1,
+        max_tokens=1200,
+    )
+    content = (resp.choices[0].message.content or "").strip()
+    data = _safe_json(content) or {}
+    if not isinstance(data.get("question_responses"), list):
+        data["question_responses"] = []
+    if not isinstance(data.get("requests"), list):
+        data["requests"] = []
+    return data
+
+
+async def process_followup_call_data(call_sid: str) -> Dict[str, Any]:
+    ctx = fetch_followup_log_by_call_sid(call_sid)
+    if not ctx:
+        return {"ok": False, "error": "Follow-up context not found for call_sid"}
+
+    call_number_type = int(ctx.get("call_number_type") or 0)
+    analysis = await _analyze_followup_call(call_sid, call_number_type)
+
+    question_rows: List[Dict[str, Any]] = []
+    for item in analysis.get("question_responses", []):
+        if not isinstance(item, dict):
+            continue
+        question_rows.append(
+            {
+                "question_key": (item.get("question_key") or "").strip(),
+                "question_text": (item.get("question_text") or "").strip(),
+                "answer_text": (item.get("answer_text") or "").strip(),
+                "answer_label": (item.get("answer_label") or "").strip()[:64],
+                "asked_flag": 1 if item.get("asked_flag") else 0,
+                "answered_flag": 1 if item.get("answered_flag") else 0,
+                "confidence": float(item.get("confidence") or 0.0),
+            }
+        )
+
+    request_rows: List[Dict[str, Any]] = []
+    for item in analysis.get("requests", []):
+        if not isinstance(item, dict):
+            continue
+        if not item.get("requested_flag"):
+            continue
+        req_type = _REQUEST_TYPE_MAP.get((item.get("request_type") or "").strip())
+        if not req_type:
+            continue
+        request_rows.append(
+            {
+                "request_type": req_type,
+                "request_details": (item.get("request_details") or "").strip(),
+                "source_question_key": (item.get("source_question_key") or "").strip(),
+                "source_answer": (item.get("source_answer") or "").strip(),
+                "preferred_callback_note": (item.get("preferred_callback_note") or "").strip(),
+            }
+        )
+
+    saved_question_count = insert_followup_question_responses(ctx, call_sid, question_rows)
+    saved_request_count = insert_followup_action_requests(ctx, call_sid, request_rows)
+
+    print(
+        f"[FOLLOWUP] Saved follow-up data for {call_sid}: "
+        f"questions={saved_question_count}, requests={saved_request_count}"
+    )
+    return {
+        "ok": True,
+        "question_response_count": len(question_rows),
+        "request_count": len(request_rows),
+    }
+
+
+def schedule_followup_call_data_processing(call_sid: str) -> None:
+    async def _runner() -> None:
+        try:
+            await asyncio.sleep(1.0)
+            await process_followup_call_data(call_sid)
+        except Exception as exc:
+            print("[FOLLOWUP] process_followup_call_data error:", exc)
+
+    try:
+        asyncio.get_running_loop().create_task(_runner())
+    except RuntimeError:
+        pass
+
+
+def handle_followup_exotel_status(call_sid: str, raw_status: str) -> Dict[str, Any]:
+    result = finalize_followup_from_exotel_status(call_sid, raw_status)
+    if result.get("ok") and result.get("business_success"):
+        schedule_followup_call_data_processing(call_sid)
+    return result
+
+
+# Optional backward-compatible alias
+handle_followup_twilio_status = handle_followup_exotel_status
